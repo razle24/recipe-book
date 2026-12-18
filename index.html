@@ -681,112 +681,147 @@ function loadPdfLibs(){
 function pdfFileName(r){
   return (r.name.replace(/[\\/:*?"<>|]+/g," ").trim() || "מתכון") + ".pdf";
 }
-/* חיתוך עמודים בגבולות בלוקים בלבד: blocks = [{top, keepNext}] בפיקסלים של הקנבס.
-   מחזיר מערך של [start,end] לכל עמוד. בלוק גבוה מעמוד שלם נחתך בתוכו רק בלית ברירה,
-   מיושר לגובה שורה כדי לא לחתוך טקסט באמצע. */
-function pdfPageSlices(blocks, totalH, firstCap, nextCap, lineH){
-  const slices = [];
-  let start = 0, cap = firstCap;
-  while(totalH - start > cap){
-    const limit = start + cap;
-    // נקודת החיתוך: תחילת הבלוק האחרון שנכנס במלואו בעמוד
-    let cut = 0;
-    for(const b of blocks){ if(b.top > start && b.top <= limit) cut = b.top; }
-    // כותרת לא נשארת לבד בתחתית עמוד: אם הבלוק שלפני החיתוך הוא כותרת, היא עוברת לעמוד הבא
-    let moved = true;
-    while(moved){
-      moved = false;
-      for(const b of blocks){
-        if(b.keepNext && b.top > start && b.top < cut &&
-           !blocks.some(x=>x.top > b.top && x.top < cut)){
-          cut = b.top; moved = true;
-        }
-      }
+/* פריסת PDF כמו ספר בישול: כותרת ברוחב מלא, מצרכים מימין (35%),
+   אופן ההכנה משמאל (65%), הערות ומקור למטה ברוחב מלא.
+   כל עמודה נמדדת ומחולקת לעמודים בנפרד, בלי לחתוך שורה/שלב באמצע. */
+const PDF_PAGE_W = 794, PDF_PAGE_H = 1123; // A4 ב־96dpi
+const PDF_PAD_X = 48, PDF_PAD_Y = 42;
+const PDF_CONTENT_W = PDF_PAGE_W - PDF_PAD_X*2;              // 698
+const PDF_ING_INNER_W = Math.floor(PDF_CONTENT_W*0.35) - 22; // ריפוד פנימי
+const PDF_STEP_INNER_W = Math.floor(PDF_CONTENT_W*0.65) - 23; // ריפוד + קו מפריד
+const PDF_STYLES = {
+  ingItem: "padding:6px 2px;border-bottom:1px solid #eef3ee;font-size:15px;line-height:1.5",
+  ingSub: "padding:16px 2px 5px;font-size:16px;line-height:1.4;font-weight:800;color:#2e5f52",
+  stepItem: "padding:4px 0 9px;font-size:16px;line-height:1.6",
+  colHead: "margin:0 0 12px;font-size:21px;line-height:1.3;border-bottom:3px solid #dcf2e4;padding-bottom:6px",
+  list: "list-style:none;margin:0;padding:0",
+  stepsList: "margin:0;padding-right:26px"
+};
+/* חלוקת עמודה לעמודים: items=[{h,keepNext}], capForPage(idx)=גובה פנוי בעמוד.
+   כותרת משנה (keepNext) לא נשארת לבד בתחתית עמוד. */
+function pdfPackColumn(items, capForPage){
+  const pages = [];
+  let i = 0;
+  while(i < items.length){
+    const cap = capForPage(pages.length);
+    const start = i;
+    let used = 0;
+    while(i < items.length){
+      let need = items[i].h, j = i;
+      while(items[j].keepNext && items[j+1]){ j++; need += items[j].h; }
+      if(used > 0 && used + need > cap) break;
+      used += items[i].h; i++;
+      if(used >= cap) break;
     }
-    // בלוק ענק שמתחיל באמצע עמוד: לא משאירים חצי עמוד ריק, חותכים בתוכו
-    if(cut > start && cut - start < cap*0.5){
-      const nextTop = Math.min(...blocks.filter(b=>b.top>cut).map(b=>b.top), totalH);
-      if(nextTop > limit) cut = start;
-    }
-    if(cut <= start){
-      // בלוק אחד גבוה מעמוד שלם — חיתוך כפוי, מיושר לשורה שלמה
-      cut = limit;
-      if(lineH > 0){
-        const host = [...blocks].reverse().find(b=>b.top <= limit) || {top:start};
-        const lines = Math.max(1, Math.floor((limit - host.top) / lineH));
-        cut = host.top + lines * lineH;
-        if(cut <= start) cut = limit;
-      }
-    }
-    slices.push([start, cut]);
-    start = cut; cap = nextCap;
+    if(i === start){ used = items[start].h; i = start + 1; } // פריט ענק לבדו בעמוד
+    pages.push({from:start, to:i, used});
   }
-  slices.push([start, totalH]);
-  return slices;
+  return pages;
 }
 async function downloadRecipePdf(r, btn){
   const original = btn ? btn.innerHTML : "";
   if(btn){ btn.disabled = true; btn.textContent = "מכינה PDF…"; }
-  let node = null;
+  const nodes = [];
   try{
     await loadPdfLibs();
-    node = document.createElement("div");
-    node.dir = "rtl"; node.lang = "he";
-    node.style.cssText = "position:fixed;top:0;left:-10000px;width:794px;padding:48px 52px;background:#fffefa;color:#35312b;font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;line-height:1.6;font-size:17px";
     const isSubHead = i => i.length<=45 && /[:：]\s*$/.test(i.trim()) && !looksLikeIngredient(i);
-    const ings = r.ingredients.map(i=> isSubHead(i)
-      ? `<li data-pdf-block data-pdf-keep-next style="padding:14px 4px 4px;font-weight:800;color:#2e5f52">${esc(i)}</li>`
-      : `<li data-pdf-block style="padding:7px 4px;border-bottom:1px solid #eef3ee">${esc(scaleIngredient(i,multiplier))}</li>`).join("");
-    const steps = r.steps.map(s=>`<li data-pdf-block style="padding:5px 0">${esc(s)}</li>`).join("");
-    const h2 = t=>`<h2 data-pdf-block data-pdf-keep-next style="margin:28px 0 10px;font-size:22px;border-bottom:3px solid #dcf2e4;padding-bottom:6px">${t}</h2>`;
-    node.innerHTML = `
-      <div data-pdf-block>
+    const ingHtml = r.ingredients.length ? r.ingredients.map(i=> isSubHead(i)
+      ? `<li data-keep-next style="${PDF_STYLES.ingSub}">${esc(i)}</li>`
+      : `<li style="${PDF_STYLES.ingItem}">${esc(scaleIngredient(i,multiplier))}</li>`)
+      : [`<li style="${PDF_STYLES.ingItem}">לא צוינו מצרכים</li>`];
+    const stepHtml = r.steps.length ? r.steps.map(s=>`<li style="${PDF_STYLES.stepItem}">${esc(s)}</li>`)
+      : [`<li style="${PDF_STYLES.stepItem}">לא צוינו שלבים</li>`];
+    const headerHtml = `<div style="margin-bottom:18px">
       ${r.category?`<span style="display:inline-block;background:#dcf2e4;color:#2e5f52;border-radius:999px;padding:2px 14px;font-size:14px;font-weight:700">${esc(r.category)}</span>`:""}
-      <h1 style="margin:12px 0 6px;font-size:34px;line-height:1.25">${esc(r.name)}</h1>
-      ${multiplier!==1?`<p style="color:#6f6a5e;margin:4px 0">כמויות מוכפלות ×${multiplier}</p>`:""}
-      </div>
-      ${h2("מצרכים")}
-      <ul style="list-style:none;margin:0;padding:0">${ings||'<li data-pdf-block>לא צוינו מצרכים</li>'}</ul>
-      ${h2("אופן ההכנה")}
-      <ol style="margin:0;padding-inline-start:26px">${steps||'<li data-pdf-block>לא צוינו שלבים</li>'}</ol>
-      ${r.notes?`${h2("הערות")}<div data-pdf-block style="white-space:pre-wrap;background:#eef3ee;border-radius:12px;padding:12px 16px">${esc(r.notes)}</div>`:""}
-      ${r.source?`<p data-pdf-block style="color:#6f6a5e;font-size:14px;margin-top:24px">מקור: <span dir="ltr">${esc(r.source)}</span></p>`:""}`;
-    document.body.appendChild(node);
-    // גבולות הבלוקים לפני הרינדור, כדי לחתוך עמודים רק ביניהם
-    const nodeRect = node.getBoundingClientRect();
-    const blockTops = [...node.querySelectorAll("[data-pdf-block]")].map(el=>({
-      top: el.getBoundingClientRect().top - nodeRect.top,
-      keepNext: el.hasAttribute("data-pdf-keep-next")
-    }));
-    const canvas = await window.html2canvas(node, {scale:2, backgroundColor:"#fffefa", useCORS:true, logging:false});
+      <h1 style="margin:10px 0 4px;font-size:32px;line-height:1.25">${esc(r.name)}</h1>
+      ${multiplier!==1?`<p style="color:#6f6a5e;margin:4px 0 0;font-size:15px">כמויות מוכפלות ×${multiplier}</p>`:""}
+      </div>`;
+    const contHeaderHtml = `<div style="margin-bottom:14px;font-size:17px;font-weight:800;color:#2e5f52">${esc(r.name)} <span style="font-weight:600;color:#6f6a5e">(המשך)</span></div>`;
+    const footerHtml = (r.notes || r.source) ? `<div style="margin-top:22px">
+      ${r.notes?`<h2 style="${PDF_STYLES.colHead}">הערות</h2><div style="white-space:pre-wrap;background:#eef3ee;border-radius:12px;padding:12px 16px;font-size:15px;line-height:1.55">${esc(r.notes)}</div>`:""}
+      ${r.source?`<p style="color:#6f6a5e;font-size:13.5px;margin:14px 0 0;overflow-wrap:anywhere">מקור: <span dir="ltr">${esc(r.source)}</span></p>`:""}
+      </div>` : "";
+
+    /* מדידה מחוץ למסך, באותם סגנונות ורוחבי עמודות כמו ברינדור */
+    const measure = document.createElement("div");
+    measure.dir = "rtl"; measure.lang = "he";
+    measure.style.cssText = `position:fixed;top:0;left:-10000px;width:${PDF_CONTENT_W}px;background:#fffefa;color:#35312b;font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif`;
+    measure.innerHTML = `
+      <div id="m-header">${headerHtml}</div>
+      <div id="m-cont">${contHeaderHtml}</div>
+      <h2 id="m-colhead" style="${PDF_STYLES.colHead}">מצרכים</h2>
+      <ul id="m-ings" style="${PDF_STYLES.list};width:${PDF_ING_INNER_W}px">${ingHtml.join("")}</ul>
+      <ol id="m-steps" style="${PDF_STYLES.stepsList};width:${PDF_STEP_INNER_W}px;box-sizing:border-box">${stepHtml.join("")}</ol>
+      <div id="m-footer" style="width:${PDF_CONTENT_W}px">${footerHtml}</div>`;
+    document.body.appendChild(measure); nodes.push(measure);
+    const hOf = el => el ? el.getBoundingClientRect().height : 0;
+    /* rect לא כולל margins — מוסיפים אותם ידנית */
+    const headerH = hOf(measure.querySelector("#m-header")) + 18;
+    const contHeaderH = hOf(measure.querySelector("#m-cont")) + 14;
+    const colHeadH = hOf(measure.querySelector("#m-colhead")) + 12;
+    const footerH = footerHtml ? hOf(measure.querySelector("#m-footer")) + 22 : 0;
+    const ingItems = [...measure.querySelectorAll("#m-ings > li")].map(el=>({h:hOf(el), keepNext:el.hasAttribute("data-keep-next")}));
+    const stepItems = [...measure.querySelectorAll("#m-steps > li")].map(el=>({h:hOf(el), keepNext:false}));
+    measure.remove();
+
+    const firstCap = PDF_PAGE_H - PDF_PAD_Y*2 - headerH - colHeadH;
+    const nextCap = PDF_PAGE_H - PDF_PAD_Y*2 - contHeaderH - colHeadH;
+    /* שמירת מקום להערות/מקור בתחתית העמוד האחרון; אם זה דוחף עמוד נוסף, השמירה עוברת אליו */
+    let reservePage = -1, ingPages = [], stepPages = [], pageCount = 1;
+    for(let iter=0; iter<6; iter++){
+      const capFor = idx => (idx===0 ? firstCap : nextCap) - (idx===reservePage ? footerH : 0);
+      ingPages = pdfPackColumn(ingItems, capFor);
+      stepPages = pdfPackColumn(stepItems, capFor);
+      pageCount = Math.max(ingPages.length, stepPages.length, 1);
+      if(!footerH || reservePage === pageCount-1) break;
+      const lastUsed = Math.max(
+        ingPages[pageCount-1] ? ingPages[pageCount-1].used : 0,
+        stepPages[pageCount-1] ? stepPages[pageCount-1].used : 0);
+      const capLast = pageCount-1===0 ? firstCap : nextCap;
+      if(reservePage < 0 && lastUsed + footerH <= capLast) break;
+      reservePage = pageCount-1;
+    }
+    /* מקרה קצה: ההערות לא נכנסות בעמוד האחרון — עמוד נוסף רק בשבילן */
+    let footerPage = pageCount-1;
+    if(footerH && reservePage !== pageCount-1){
+      const lastUsed = Math.max(
+        ingPages[pageCount-1] ? ingPages[pageCount-1].used : 0,
+        stepPages[pageCount-1] ? stepPages[pageCount-1].used : 0);
+      const capLast = pageCount-1===0 ? firstCap : nextCap;
+      if(lastUsed + footerH > capLast){ pageCount++; footerPage = pageCount-1; }
+    }
+
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({unit:"mm", format:"a4", orientation:"portrait"});
     const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
-    const imgH = canvas.height * pageW / canvas.width;
-    const pxPerMm = canvas.width / pageW;
-    const topMargin = 12, bottomMargin = 10; // מ״מ, לעמודים 2 ומעלה (בעמוד 1 הריפוד כבר בתמונה)
-    let slices;
-    if(imgH <= pageH * 1.15){
-      slices = [[0, canvas.height]]; // קרוב לעמוד אחד: הקטנה קלה במקום עמוד שני כמעט ריק
-    }else{
-      const scale = canvas.width / node.offsetWidth;
-      const blocks = blockTops.map(b=>({top: Math.round(b.top*scale), keepNext: b.keepNext}));
-      slices = pdfPageSlices(blocks, canvas.height,
-        (pageH-bottomMargin)*pxPerMm, (pageH-topMargin-bottomMargin)*pxPerMm, 27.2*scale);
-    }
-    slices.forEach(([from,to], idx)=>{
-      if(idx > 0) pdf.addPage();
+    for(let p=0; p<pageCount; p++){
+      const ing = ingPages[p], stp = stepPages[p];
+      const node = document.createElement("div");
+      node.dir = "rtl"; node.lang = "he";
+      node.style.cssText = `position:fixed;top:0;left:-10000px;width:${PDF_PAGE_W}px;min-height:${PDF_PAGE_H}px;box-sizing:border-box;padding:${PDF_PAD_Y}px ${PDF_PAD_X}px;background:#fffefa;color:#35312b;font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;display:flex;flex-direction:column`;
+      node.innerHTML = `
+        ${p===0 ? headerHtml : contHeaderHtml}
+        <div style="display:flex;align-items:flex-start;flex:1">
+          <div style="width:35%;box-sizing:border-box;padding-left:22px">
+            ${ing ? `<h2 style="${PDF_STYLES.colHead}">מצרכים${ing.from>0?" (המשך)":""}</h2>
+            <ul style="${PDF_STYLES.list}">${ingHtml.slice(ing.from, ing.to).join("")}</ul>` : ""}
+          </div>
+          <div style="width:65%;box-sizing:border-box;padding-right:22px;border-right:1px solid #e6efe7;min-height:200px">
+            ${stp ? `<h2 style="${PDF_STYLES.colHead}">אופן ההכנה${stp.from>0?" (המשך)":""}</h2>
+            <ol start="${stp.from+1}" style="${PDF_STYLES.stepsList}">${stepHtml.slice(stp.from, stp.to).join("")}</ol>` : ""}
+          </div>
+        </div>
+        ${p===footerPage ? footerHtml : ""}`;
+      document.body.appendChild(node); nodes.push(node);
+      const canvas = await window.html2canvas(node, {scale:2, backgroundColor:"#fffefa", useCORS:true, logging:false});
+      node.remove();
+      if(p > 0) pdf.addPage();
       pdf.setFillColor(255,254,250);
       pdf.rect(0,0,pageW,pageH,"F");
-      const h = Math.max(1, to-from);
-      const part = document.createElement("canvas");
-      part.width = canvas.width; part.height = h;
-      part.getContext("2d").drawImage(canvas, 0, from, canvas.width, h, 0, 0, canvas.width, h);
-      let drawW = pageW, drawH = h/pxPerMm;
-      const availH = pageH - (idx===0?0:topMargin);
-      if(drawH > availH){ const f = availH/drawH; drawW *= f; drawH = availH; }
-      pdf.addImage(part.toDataURL("image/jpeg",0.92), "JPEG", (pageW-drawW)/2, idx===0?0:topMargin, drawW, drawH);
-    });
+      let drawW = pageW, drawH = canvas.height * pageW / canvas.width;
+      if(drawH > pageH){ const f = pageH/drawH; drawW *= f; drawH = pageH; }
+      pdf.addImage(canvas.toDataURL("image/jpeg",0.92), "JPEG", (pageW-drawW)/2, 0, drawW, drawH);
+    }
     const fileName = pdfFileName(r);
     const blob = pdf.output("blob");
     const file = new File([blob], fileName, {type:"application/pdf"});
@@ -803,7 +838,7 @@ async function downloadRecipePdf(r, btn){
     toast("לא הצלחתי ליצור PDF (אולי אין חיבור). מנסה הדפסה במקום…");
     setTimeout(()=>window.print(), 600);
   }finally{
-    if(node) node.remove();
+    nodes.forEach(n=>n.remove());
     if(btn){ btn.disabled = false; btn.innerHTML = original; }
   }
 }
