@@ -86,6 +86,16 @@ form input[type=text],form input[type=url],form select,form textarea{width:100%;
   border-radius:12px;background:#fff;font:inherit}
 form textarea{min-height:120px;resize:vertical}
 form textarea.tall{min-height:170px}
+.field.name-field label{font-size:1.08rem}
+.field.name-field input{font-size:1.3rem;font-weight:800;padding:14px 16px;border:2px solid var(--accent-soft);
+  background:linear-gradient(160deg,#fffefa,var(--surface-2));border-radius:14px}
+.field.name-field input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.field.name-field input[aria-invalid="true"]{border-color:var(--danger)}
+.title-suggestions{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.title-suggestions .lbl{color:var(--muted);font-size:.9rem;font-weight:600}
+.title-chip{border:1px solid var(--line);background:var(--accent-soft);border-radius:999px;
+  padding:6px 14px;font-weight:700;color:var(--ink);max-width:100%}
+.title-chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .status{margin-top:14px;padding:11px 15px;border-radius:12px;display:none}
 .status.show{display:block}
 .status.err{background:#fde3e3;color:var(--danger)}
@@ -164,9 +174,13 @@ footer{color:var(--muted);text-align:center;font-size:.88rem;margin-top:44px}
   <section id="view-form" class="hidden" aria-label="עריכת מתכון">
     <form class="panel" id="recipe-form" novalidate>
       <h1 id="form-title">מתכון חדש</h1>
-      <div class="field">
-        <label for="f-name">שם המתכון</label>
-        <input id="f-name" type="text" required autocomplete="off" placeholder="למשל: עוגת שוקולד">
+      <div class="field name-field">
+        <label for="f-name">שם המתכון <span class="hint" id="f-name-hint">(אפשר לבחור כל שם שתרצי)</span></label>
+        <input id="f-name" type="text" required autocomplete="off" placeholder="למשל: עוגת שוקולד" aria-describedby="f-name-hint">
+        <div class="title-suggestions hidden" id="title-suggestions" role="group" aria-label="הצעות שם מהכיתוב">
+          <span class="lbl">הצעות מהכיתוב:</span>
+          <span id="title-chips" style="display:contents"></span>
+        </div>
       </div>
       <div class="field">
         <label for="f-category">קטגוריה</label>
@@ -476,6 +490,44 @@ function smartTitle(raw){
   return out.length>=2 ? out : String(raw||"").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,"").trim().slice(0,60);
 }
 const META_LINE = /likes?|comments?|לייקים|תגובות/i;
+/* הצעות שם לטיוטת הייבוא: המשתמשת בוחרת, בלי AI.
+   עד 3 חלופות: השורה הראשונה מנוקה, גרסה קצרה יותר, ושורה נוספת שנראית כמו שם מנה. */
+function cleanCaptionLine(raw){
+  let t = String(raw||"")
+    .replace(/https?:\/\/\S+/g," ")
+    .replace(/#[^\s#]+/g," ").replace(/@[^\s@]+/g," ")
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu," ")
+    .replace(/\s+/g," ").trim().replace(/[!?.…]+$/,"").trim();
+  if(t.length>60) t = t.slice(0,60).replace(/\s+\S*$/,"").trim();
+  return t;
+}
+const DISH_WORDS = /(עוגת|עוגה|עוגיות|פסטה|סלט|מרק|לחם|חלה|קראנץ|מגולגלות|פשטידה|מאפה|טארט|קרם|מוס|גלידה|רוטב|תבשיל|קציצות|שניצל|פיצה|בורקס|רולדה|בראוניז|פנקייק|וופל|סופלה|ציזקייק|עוגת גבינה|פאי|קיש|לזניה|ריזוטו|שקשוקה|חומוס|טחינה|סביח|פלאפל|קבב|סטייק|סלמון|עוף|בשר|דג|אורז|קוסקוס|בורגול|קינואה|גרנולה|שייק|סמוזי|לימונדה|קוקטייל|cake|cookies|pasta|salad|soup|bread|pie|tart|brownie|pancake)/i;
+const TITLE_INTRO_FILLER = /(חייבים לנסות|שמרו את|לא תאמינו|אתם חייבים|נסו את זה|תודה|בוקר טוב|ערב טוב|היי|שלום)/;
+function buildTitleSuggestions(lines, proposed){
+  const usable = (lines||[]).map(l=>String(l||"").replace(/^[-•*·▪◦]\s*/,"").trim()).filter(Boolean);
+  const isTitleish = l => !ING_HEAD.test(l) && !STEP_HEAD.test(l) && !looksLikeIngredient(l) &&
+    !/^\d+[.)]/.test(l) && !META_LINE.test(l) && !hasInstructionVerb(l);
+  const firstIdx = usable.findIndex(isTitleish);
+  const out = [];
+  const push = s=>{ s=String(s||"").trim();
+    if(s.length>=2 && !out.some(x=>x.toLowerCase()===s.toLowerCase())) out.push(s); };
+  // השם המוצע מהכללים הוא הצ׳יפ הראשון — השדה עצמו מתחיל ריק
+  if(proposed && proposed!=="מתכון מיובא") push(proposed);
+  if(firstIdx>=0) push(cleanCaptionLine(usable[firstIdx]));
+  // גרסה קצרה יותר מהשם המוצע, אם הוא ארוך
+  const words = String(proposed||"").split(/\s+/).filter(Boolean);
+  if(words.length>=4) push(words.slice(0,3).join(" "));
+  // שורה נוספת מהכיתוב שנראית כמו שם מנה
+  for(let i=Math.max(firstIdx+1,0); i<Math.min(usable.length, firstIdx+8) && out.length<3; i++){
+    const l = usable[i];
+    if(!isTitleish(l) || /[:：]\s*$/.test(l)) continue;
+    const w = l.split(/\s+/).filter(Boolean).length;
+    if(l.length>60 || w<2 || w>7 || TITLE_INTRO_FILLER.test(l)) continue;
+    if(!DISH_WORDS.test(l) && w>4) continue;
+    push(smartTitle(l));
+  }
+  return out.slice(0,3);
+}
 function parseRecipeText(text, sourceUrl){
   let cleaned = cleanImportText(text);
   // Strip Instagram og:description wrapper if it slipped through.
@@ -515,6 +567,7 @@ function parseRecipeText(text, sourceUrl){
     else { recipe.notes += (recipe.notes?"\n":"") + line; }
   });
   if(!recipe.name) recipe.name = "מתכון מיובא";
+  recipe.titleSuggestions = buildTitleSuggestions(lines, recipe.name);
   return recipe;
 }
 
@@ -897,21 +950,59 @@ async function downloadRecipePdf(r, btn){
 }
 
 /* ============ טופס ============ */
-function openForm(r){
+function renderTitleChips(suggestions){
+  const wrap = $("title-suggestions"), box = $("title-chips");
+  const list = (suggestions||[]).filter(Boolean).slice(0,3);
+  wrap.classList.toggle("hidden", list.length===0);
+  box.innerHTML = list.map(s=>
+    `<button type="button" class="title-chip" data-title="${esc(s)}" aria-pressed="false">${esc(s)}</button>`).join("");
+}
+function syncTitleChips(){
+  const val = $("f-name").value.trim();
+  document.querySelectorAll("#title-chips .title-chip").forEach(ch=>
+    ch.setAttribute("aria-pressed", String(ch.dataset.title===val)));
+}
+function openForm(r, opts){
+  const importDraft = !!(opts && opts.importDraft);
   editingId = r && r.id ? r.id : null;
-  $("form-title").textContent = editingId ? "עריכת מתכון" : "מתכון חדש";
-  $("f-name").value = r?.name||""; $("f-category").value = r?.category||"";
+  $("form-title").textContent = editingId ? "עריכת מתכון" : (importDraft ? "טיוטת מתכון מיובא" : "מתכון חדש");
+  const nameInput = $("f-name");
+  // בייבוא השדה מתחיל ריק לגמרי — המשתמשת בוחרת שם, ההצעות רק כצ׳יפים
+  nameInput.value = importDraft ? "" : (r?.name||"");
+  nameInput.placeholder = importDraft ? "שם המתכון" : "למשל: עוגת שוקולד";
+  nameInput.removeAttribute("aria-invalid");
+  $("f-name-hint").textContent = importDraft
+    ? "(בחרי שם משלך, או הקישי על הצעה מהכיתוב)"
+    : editingId ? "(אפשר לשנות את השם בכל רגע)" : "(אפשר לבחור כל שם שתרצי)";
+  renderTitleChips(importDraft ? r?.titleSuggestions : null);
+  $("f-category").value = r?.category||"";
   $("f-ingredients").value = (r?.ingredients||[]).join("\n");
   $("f-steps").value = (r?.steps||[]).join("\n");
   $("f-source").value = r?.source||""; $("f-notes").value = r?.notes||"";
   $("form-error").classList.remove("show");
-  show("view-form"); $("f-name").focus();
+  show("view-form");
+  // בלי focus אוטומטי במובייל, כדי לא להקפיץ מקלדת; בדסקטופ מסמנים לעריכה מיידית
+  if(!window.matchMedia || !window.matchMedia("(pointer: coarse)").matches){
+    nameInput.focus(); if(nameInput.value) nameInput.select();
+  }
 }
 function linesOf(id){ return $(id).value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); }
 function submitForm(e){
   e.preventDefault();
   const name = $("f-name").value.trim();
-  if(!name){ const er=$("form-error"); er.textContent="צריך לתת שם למתכון."; er.classList.add("show"); $("f-name").focus(); return; }
+  if(!name){
+    const er=$("form-error");
+    const hasChips = document.querySelectorAll("#title-chips .title-chip").length>0;
+    er.textContent = hasChips
+      ? "כמעט שם — תני למתכון שם משלך, או בחרי אחת מההצעות מהכיתוב, כדי שיהיה קל למצוא אותו בחוברת."
+      : "כמעט שם — תני למתכון שם כדי שיהיה קל למצוא אותו בחוברת.";
+    er.classList.add("show");
+    $("f-name").setAttribute("aria-invalid","true");
+    $("f-name").scrollIntoView({behavior:"smooth",block:"center"});
+    $("f-name").focus();
+    return;
+  }
+  $("f-name").removeAttribute("aria-invalid");
   const data = { name, category:$("f-category").value.trim(), ingredients:linesOf("f-ingredients"),
     steps:linesOf("f-steps"), source:$("f-source").value.trim(), notes:$("f-notes").value.trim() };
   if(editingId){
@@ -951,8 +1042,8 @@ async function submitImport(e){
   }
   const draft = parseRecipeText(text, url);
   editingId = null;
-  openForm(draft);
-  toast("נוצרה טיוטה — בדקי וערכי לפני שמירה");
+  openForm(draft, { importDraft:true });
+  toast("נוצרה טיוטה — בחרי שם למתכון ובדקי לפני שמירה");
 }
 
 /* ============ אתחול ============ */
@@ -963,6 +1054,17 @@ function init(){
   $("btn-import-cancel").onclick = ()=>renderList();
   $("recipe-form").onsubmit = submitForm;
   $("import-form").onsubmit = submitImport;
+  $("title-chips").onclick = e=>{
+    const ch = e.target.closest("[data-title]"); if(!ch) return;
+    $("f-name").value = ch.dataset.title;
+    $("f-name").removeAttribute("aria-invalid");
+    $("form-error").classList.remove("show");
+    syncTitleChips();
+  };
+  $("f-name").addEventListener("input", ()=>{
+    $("f-name").removeAttribute("aria-invalid");
+    syncTitleChips();
+  });
   $("search").oninput = renderList;
   $("chips").onclick = e=>{ const b=e.target.closest("[data-cat]"); if(b){ activeCategory=b.dataset.cat; renderList(); } };
   $("grid").onclick = e=>{ const b=e.target.closest("[data-open]"); if(b){ currentId=b.dataset.open; sharedRecipe=null; multiplier=1; renderRecipe(); } };
@@ -984,7 +1086,7 @@ function init(){
 }
 if(typeof document !== "undefined") document.addEventListener("DOMContentLoaded", init);
 if(typeof module !== "undefined" && module.exports){
-  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty, smartTitle };
+  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty, smartTitle, buildTitleSuggestions };
 }
 </script>
 </body>
