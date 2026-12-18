@@ -427,16 +427,33 @@ function looksLikeIngredient(line){
   if(/^(קורט|מעט|קמצוץ)/.test(t)) return true;
   return UNIT_RE.test(t) && t.length < 80;
 }
+function cleanImportText(s){
+  return String(s||"")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_,h)=>{ try{return String.fromCodePoint(parseInt(h,16));}catch{return "";} })
+    .replace(/&#(\d+);/g, (_,d)=>{ try{return String.fromCodePoint(parseInt(d,10));}catch{return "";} })
+    .replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&nbsp;/g," ").replace(/&amp;/g,"&")
+    .replace(/[‎‏‪-‮⁦-⁩]/g,"");
+}
+const META_LINE = /likes?|comments?|לייקים|תגובות/i;
 function parseRecipeText(text, sourceUrl){
-  const lines = String(text||"").split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>0);
+  let cleaned = cleanImportText(text);
+  // Strip Instagram og:description wrapper if it slipped through.
+  const quoted = cleaned.match(/:\s*["“]([\s\S]*)["”]\s*$/);
+  if(quoted && META_LINE.test(cleaned.slice(0, cleaned.indexOf(quoted[0])))) cleaned = quoted[1];
+  const lines = cleaned.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>0)
+    .filter(l=>!(META_LINE.test(l) && /\d/.test(l) && l.length<120 && !looksLikeIngredient(l)));
   const recipe = { name:"", category:"", ingredients:[], steps:[], source: sourceUrl||"", notes:"" };
   let section = null; // null | 'ing' | 'steps'
   lines.forEach((raw, i)=>{
     const line = raw.replace(/^[-•*·▪◦]\s*/,"").trim();
     if(ING_HEAD.test(line)){ section="ing"; return; }
     if(STEP_HEAD.test(line)){ section="steps"; return; }
-    if(i===0 && !recipe.name && !looksLikeIngredient(line) && !/^\d+[.)]/.test(line)){
-      recipe.name = line.replace(/[:：]$/,""); return;
+    if(!recipe.name && section===null && recipe.ingredients.length===0 && !looksLikeIngredient(line) && !/^\d+[.)]/.test(line) && !META_LINE.test(line)){
+      recipe.name = line.replace(/[:：]$/,"").slice(0,80).trim(); return;
+    }
+    // Sub-heading inside ingredients, e.g. "לבצק :" / "שכבה ראשונה- מלית רוגעלך:"
+    if(section!=="steps" && line.length<=45 && /[:：]\s*$/.test(line) && !looksLikeIngredient(line)){
+      section="ing"; recipe.ingredients.push(line.replace(/\s*[:：]\s*$/,":")); return;
     }
     const numbered = line.match(/^\d+[.)]\s*(.+)$/);
     if(section==="ing" && !numbered){ recipe.ingredients.push(line); return; }
