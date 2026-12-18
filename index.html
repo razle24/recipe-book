@@ -92,13 +92,16 @@ form textarea.tall{min-height:170px}
 .title-chip{border:1px solid var(--line);background:var(--accent-soft);border-radius:999px;
   padding:6px 14px;font-weight:700;color:var(--ink);max-width:100%}
 .title-chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.cat-suggestions{margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;
-  background:var(--surface);box-shadow:var(--shadow);max-height:264px;overflow-y:auto}
-.cat-suggestion{display:flex;align-items:center;gap:10px;width:100%;text-align:start;border:none;
-  border-bottom:1px solid rgba(255,255,255,.75);padding:11px 14px;font-weight:700;color:var(--ink)}
-.cat-suggestion:last-child{border-bottom:none}
-.cat-suggestion .dot{width:12px;height:12px;border-radius:50%;flex:none;border:1.5px solid rgba(0,0,0,.14)}
-.cat-suggestion:active{filter:brightness(.97)}
+/* צ׳יפי קטגוריות קיימות: מלבנים מעוגלים בשורות מתחת לשדה, בלי מראה של dropdown */
+.cat-chips{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
+.cat-chip{border:1.5px solid;border-radius:14px;padding:7px 15px;font-weight:700;
+  animation:cat-chip-in .35s cubic-bezier(.2,.9,.3,1.2) both;
+  transition:transform .15s ease,box-shadow .15s ease,filter .15s ease}
+.cat-chip:hover{transform:translateY(-1px);filter:brightness(1.03)}
+.cat-chip:active{transform:scale(.96)}
+.cat-chip[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4.5px var(--cat-deep);filter:saturate(1.25)}
+@keyframes cat-chip-in{from{opacity:0;transform:translateY(9px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media (prefers-reduced-motion:reduce){.cat-chip{animation:none;transition:none}}
 .status{margin-top:14px;padding:11px 15px;border-radius:12px;display:none}
 .status.show{display:block}
 .status.err{background:#fde3e3;color:var(--danger)}
@@ -186,10 +189,9 @@ footer{color:var(--muted);text-align:center;font-size:.88rem;margin-top:44px}
         </div>
       </div>
       <div class="field">
-        <label for="f-category">קטגוריה</label>
-        <input id="f-category" type="text" autocomplete="off" placeholder="התחילי להקליד, למשל: עוג…"
-          role="combobox" aria-expanded="false" aria-controls="cat-suggestions" aria-autocomplete="list">
-        <div class="cat-suggestions hidden" id="cat-suggestions" role="listbox" aria-label="הצעות קטגוריה"></div>
+        <label for="f-category">קטגוריה <span class="hint">(בחרי מהקיימות או כתבי חדשה)</span></label>
+        <input id="f-category" type="text" autocomplete="off" placeholder="למשל: עוגות ועוגיות">
+        <div class="cat-chips hidden" id="cat-chips" role="group" aria-label="קטגוריות קיימות"></div>
       </div>
       <div class="field">
         <label for="f-ingredients">מצרכים <span class="hint">(שורה לכל מצרך, עם כמות בהתחלה כדי שההכפלה תעבוד)</span></label>
@@ -304,7 +306,6 @@ const CATEGORY_PALETTE = [
   {bg:"#d9f0ee", deep:"#7fc4bd", ink:"#25635d"}, /* טורקיז בהיר */
   {bg:"#f3e5d8", deep:"#d8a48f", ink:"#71452f"}  /* חימר בהיר */
 ];
-const DEFAULT_CATEGORIES = ["עוגות ועוגיות","קינוחים","עיקריות","סלטים","מרקים","מאפים ולחמים","תוספות","ארוחות בוקר"];
 const DEFAULT_CATEGORY_COLORS = {
   "עוגות ועוגיות":0, "קינוחים":3, "עיקריות":1, "סלטים":5,
   "מרקים":4, "מאפים ולחמים":7, "תוספות":2, "ארוחות בוקר":6
@@ -323,24 +324,24 @@ function catStyle(name){
 function tagHtml(category){
   return category ? `<span class="tag" style="${catStyle(category)}">${esc(category)}</span>` : "";
 }
-/* כל הקטגוריות להשלמה: ברירת מחדל בסדר קבוע, ואז קטגוריות בשימוש לפי א״ב, בלי כפילויות */
-function allCategories(){
-  const seen = new Set(DEFAULT_CATEGORIES);
-  const custom = [];
+/* רק קטגוריות שכבר קיימות במתכונים שמורים, בלי כפילויות, לפי א״ב */
+function usedCategories(){
+  const seen = new Set(), list = [];
   for(const r of store.recipes){
     const c = String(r.category||"").trim();
-    if(c && !seen.has(c)){ seen.add(c); custom.push(c); }
+    if(c && !seen.has(c)){ seen.add(c); list.push(c); }
   }
-  custom.sort((a,b)=>a.localeCompare(b,"he"));
-  return [...DEFAULT_CATEGORIES, ...custom];
+  list.sort((a,b)=>a.localeCompare(b,"he"));
+  return list;
 }
 function categorySuggestions(query){
   const q = String(query||"").trim().toLowerCase();
-  const all = allCategories();
-  if(!q) return all;
+  const all = usedCategories();
+  /* שדה ריק או ערך שהוא כבר קטגוריה קיימת: מציגים את כולן, כדי שאפשר יהיה להחליף */
+  if(!q || all.some(c=>c.toLowerCase()===q)) return all;
   const starts = all.filter(c=>c.toLowerCase().startsWith(q));
   const contains = all.filter(c=>!c.toLowerCase().startsWith(q) && c.toLowerCase().includes(q));
-  return [...starts, ...contains].filter(c=>c.toLowerCase()!==q);
+  return [...starts, ...contains];
 }
 
 /* ============ הכפלת כמויות ============ */
@@ -1021,20 +1022,16 @@ function syncTitleChips(){
   document.querySelectorAll("#title-chips .title-chip").forEach(ch=>
     ch.setAttribute("aria-pressed", String(ch.dataset.title===val)));
 }
-function renderCatSuggestions(){
-  const input = $("f-category"), box = $("cat-suggestions");
+/* צ׳יפים צבעוניים בשורות מתחת לשדה; כל רינדור מנגן אנימציית הופעה מדורגת */
+function renderCatChips(){
+  const input = $("f-category"), box = $("cat-chips");
   const list = categorySuggestions(input.value);
-  box.innerHTML = list.map(c=>{
+  const val = input.value.trim();
+  box.innerHTML = list.map((c,i)=>{
     const col = categoryColor(c);
-    return `<button type="button" class="cat-suggestion" role="option" data-cat-suggest="${esc(c)}" style="background:${col.bg};color:${col.ink}"><span class="dot" style="background:${col.deep}"></span>${esc(c)}</button>`;
+    return `<button type="button" class="cat-chip" data-cat-suggest="${esc(c)}" aria-pressed="${c===val}" style="background:${col.bg};border-color:${col.deep};color:${col.ink};--cat-deep:${col.deep};animation-delay:${Math.min(i,14)*40}ms">${esc(c)}</button>`;
   }).join("");
-  const open = list.length>0 && document.activeElement===input;
-  box.classList.toggle("hidden", !open);
-  input.setAttribute("aria-expanded", String(open));
-}
-function hideCatSuggestions(){
-  $("cat-suggestions").classList.add("hidden");
-  $("f-category").setAttribute("aria-expanded","false");
+  box.classList.toggle("hidden", list.length===0);
 }
 function openForm(r, opts){
   const importDraft = !!(opts && opts.importDraft);
@@ -1050,12 +1047,12 @@ function openForm(r, opts){
     : editingId ? "(אפשר לשנות את השם בכל רגע)" : "(אפשר לבחור כל שם שתרצי)";
   renderTitleChips(importDraft ? r?.titleSuggestions : null);
   $("f-category").value = r?.category||"";
-  hideCatSuggestions();
   $("f-ingredients").value = (r?.ingredients||[]).join("\n");
   $("f-steps").value = (r?.steps||[]).join("\n");
   $("f-source").value = r?.source||""; $("f-notes").value = r?.notes||"";
   $("form-error").classList.remove("show");
   show("view-form");
+  renderCatChips(); /* אחרי ההצגה, כדי שאנימציית הצ׳יפים תיראה */
   // בלי focus אוטומטי במובייל, כדי לא להקפיץ מקלדת; בדסקטופ מסמנים לעריכה מיידית
   if(!window.matchMedia || !window.matchMedia("(pointer: coarse)").matches){
     nameInput.focus(); if(nameInput.value) nameInput.select();
@@ -1141,26 +1138,21 @@ function init(){
     syncTitleChips();
   });
   const catInput = $("f-category");
-  catInput.addEventListener("input", renderCatSuggestions);
-  catInput.addEventListener("focus", renderCatSuggestions);
+  catInput.addEventListener("input", renderCatChips);
   catInput.addEventListener("keydown", e=>{
-    if(e.key==="Escape") hideCatSuggestions();
     if(e.key==="ArrowDown"){
-      const first = document.querySelector("#cat-suggestions .cat-suggestion");
-      if(first && !$("cat-suggestions").classList.contains("hidden")){ e.preventDefault(); first.focus(); }
+      const first = document.querySelector("#cat-chips .cat-chip");
+      if(first){ e.preventDefault(); first.focus(); }
     }
   });
   /* pointerdown לפני blur, כדי שהלחיצה תיתפס גם במובייל בלי לאבד פוקוס */
-  $("cat-suggestions").addEventListener("pointerdown", e=>e.preventDefault());
-  $("cat-suggestions").onclick = e=>{
+  $("cat-chips").addEventListener("pointerdown", e=>e.preventDefault());
+  $("cat-chips").onclick = e=>{
     const b = e.target.closest("[data-cat-suggest]"); if(!b) return;
     catInput.value = b.dataset.catSuggest;
     catInput.focus();
-    hideCatSuggestions();
+    renderCatChips(); /* מסמן את הנבחר ומציג שוב את כל הקיימות */
   };
-  document.addEventListener("click", e=>{
-    if(!e.target.closest("#f-category, #cat-suggestions")) hideCatSuggestions();
-  });
   $("search").oninput = renderList;
   $("chips").onclick = e=>{ const b=e.target.closest("[data-cat]"); if(b){ activeCategory=b.dataset.cat; renderList(); } };
   $("grid").onclick = e=>{ const b=e.target.closest("[data-open]"); if(b){ currentId=b.dataset.open; sharedRecipe=null; multiplier=1; renderRecipe(); } };
@@ -1182,7 +1174,7 @@ function init(){
 }
 if(typeof document !== "undefined") document.addEventListener("DOMContentLoaded", init);
 if(typeof module !== "undefined" && module.exports){
-  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty, smartTitle, buildTitleSuggestions, categoryColor, allCategories, categorySuggestions, DEFAULT_CATEGORIES };
+  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty, smartTitle, buildTitleSuggestions, categoryColor, usedCategories, categorySuggestions };
 }
 </script>
 </body>
