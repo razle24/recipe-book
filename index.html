@@ -420,13 +420,31 @@ function scaleIngredient(line, factor){
 /* ============ פרסור טקסט חופשי למתכון ============ */
 const ING_HEAD = /^(מצרכים|מרכיבים|ingredients?|חומרים)\s*:?\s*$/i;
 const STEP_HEAD = /^(אופן ההכנה|אופן הכנה|הכנה|שלבי הכנה|הוראות|instructions?|directions?|method)\s*:?\s*$/i;
-const UNIT_RE = /(גרם|ק\"ג|קילו|מ\"ל|ליטר|כוס|כוסות|כף|כפות|כפית|כפיות|יחידות|יחידה|חבילה|חבילות|קופסה|קופסאות|שקית|צרור|ענף|שן|שיני|פרוסות|פרוסה|cups?|tbsp|tsp|grams?|g\b|kg|ml|oz|pinch)/i;
+const UNIT_RE = /(גרם|ק\"ג|קילו|מ\"ל|ליטר|כוס|כוסות|כף|כפות|כפית|כפיות|יחידות|יחידה|חבילה|חבילת|חבילות|קופסה|קופסת|קופסאות|שקית|שקיות|מכל|מיכל|גביע|צרור|ענף|שן|שיני|פרוסות|פרוסה|cups?|tbsp|tsp|grams?|g\b|kg|ml|oz|pinch)/i;
 function looksLikeIngredient(line){
   const t = line.replace(/^[-•*·▪◦]\s*/,"").trim();
   if(!t) return false;
+  if(typeof hasInstructionVerb === "function" && hasInstructionVerb(t)) return false;
   if(parseQtyAt(t)) return true;
   if(/^(קורט|מעט|קמצוץ)/.test(t)) return true;
   return UNIT_RE.test(t) && t.length < 80;
+}
+/* פועלי הוראה: שורה עם פועל כזה היא שלב הכנה, לא מצרך.
+   שורה קצרה בלי פועל (״חבילת ביסקוויטים פתי בר״, ״חלב״) היא מצרך גם בלי כמות. */
+const INSTRUCTION_VERBS = new Set(["מערבבים","מוסיפים","מכינים","מחממים","אופים","מקציפים","ממיסים","מעבירים","מניחים","שוברים","טורפים","מקררים","מגלגלים","מורחים","חותכים","מבשלים","יוצקים","מסננים","מקפיאים","מרדדים","לשים","מתפיחים","מוזגים","מפזרים","מקשטים","מצפים","טובלים","מרטיבים","מסדרים","מהדקים","מגישים","מחכים","מניחים","שמים","מוציאים","מחזירים","בודקים","טועמים","מתבלים","מקלפים","מגררים","קוצצים","פורסים","שוטפים","מייבשים","סוחטים","ממלאים","סוגרים","פותחים","עוטפים","מכסים","מסירים","משמנים","מקמחים","מנפים","מביאים","מרתיחים","מטגנים","צולים","מערבב","מוסיף","מכין","מחמם","אופה","מקציף","ממיס","מעביר","מניח","שובר","טורף","מקרר","מגלגל","מורח","חותך","מבשל","יוצק","מסנן","מקפיא","מרדד","לש","מתפיח","mix","add","bake","whisk","melt","pour","stir","heat","fold","beat","chill","freeze","roll","spread","cut","cook","boil","preheat","grease","line","place","remove","let","set","cover","drain","sift","knead"]);
+function hasInstructionVerb(line){
+  const words = String(line||"").toLowerCase().split(/[\s,.;:!?()\-–—]+/).filter(Boolean);
+  return words.some(w => INSTRUCTION_VERBS.has(w) || (w.startsWith("ו") && INSTRUCTION_VERBS.has(w.slice(1))));
+}
+function isInstructionLine(line){
+  const t = String(line||"").trim();
+  if(!hasInstructionVerb(t)) return false;
+  const words = t.split(/\s+/).filter(Boolean).length;
+  return words >= 3 || t.length >= 18;
+}
+function isShortPlainLine(line){
+  const t = String(line||"").trim();
+  return t.length <= 50 && t.split(/\s+/).filter(Boolean).length <= 7 && !hasInstructionVerb(t);
 }
 function cleanImportText(s){
   return String(s||"")
@@ -477,16 +495,22 @@ function parseRecipeText(text, sourceUrl){
         recipe.notes = "מהכיתוב המקורי: " + line.trim() + (recipe.notes ? "\n" + recipe.notes : "");
       return;
     }
-    // Sub-heading inside ingredients, e.g. "לבצק :" / "שכבה ראשונה- מלית רוגעלך:"
-    if(section!=="steps" && line.length<=45 && /[:：]\s*$/.test(line) && !looksLikeIngredient(line)){
-      section="ing"; recipe.ingredients.push(line.replace(/\s*[:：]\s*$/,":")); return;
+    // Sub-heading inside ingredients, e.g. "לבצק :" / "שכבה ראשונה- מלית רוגעלך:" / "לבסיס"
+    // (לא מפעיל מעבר לשלבים; שורת הוראה עם פועל אינה כותרת משנה)
+    if(section!=="steps" && line.length<=45 && !hasInstructionVerb(line) && !looksLikeIngredient(line) &&
+       (/[:：]\s*$/.test(line) || /^(לבסיס|לתחתית|לקרם|למלית|לקישוט|לבצק|לרוטב|לציפוי|למילוי|לשכבה|לגנאש|לסירופ|לזיגוג|לשוקולד|לג׳לטין|לג'לטין)(\s|$)/.test(line))){
+      section="ing"; recipe.ingredients.push(/[:：]\s*$/.test(line) ? line.replace(/\s*[:：]\s*$/,":") : line + ":"); return;
     }
     const numbered = line.match(/^\d+[.)]\s*(.+)$/);
-    if(section==="ing" && !numbered){ recipe.ingredients.push(line); return; }
     if(section==="steps"){ recipe.steps.push(numbered ? numbered[1] : line); return; }
     if(numbered){ section="steps"; recipe.steps.push(numbered[1]); return; }
-    if(looksLikeIngredient(line)){ recipe.ingredients.push(line); return; }
-    if(line.length > 40 || recipe.ingredients.length>0){ recipe.steps.push(line); }
+    // מעבר לשלבים בלי כותרת מפורשת: רק שורת הוראה עם פועל
+    if(isInstructionLine(line) && !looksLikeIngredient(line)){ section="steps"; recipe.steps.push(line); return; }
+    if(section==="ing"){ recipe.ingredients.push(line); return; }
+    if(looksLikeIngredient(line)){ section="ing"; recipe.ingredients.push(line); return; }
+    // מצרך בלי כמות (״חלב״, ״חבילת ביסקוויטים פתי בר״) אחרי שכבר התחילו מצרכים
+    if(recipe.ingredients.length>0 && isShortPlainLine(line)){ section="ing"; recipe.ingredients.push(line); return; }
+    if(line.length > 40 && recipe.ingredients.length>0){ section="steps"; recipe.steps.push(line); }
     else if(!recipe.name){ recipe.name = smartTitle(line); }
     else { recipe.notes += (recipe.notes?"\n":"") + line; }
   });
