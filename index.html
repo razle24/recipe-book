@@ -72,9 +72,10 @@ header.top{position:sticky;top:0;z-index:20;background:rgba(250,247,240,.92);bac
 ul.ings{list-style:none;margin:0;padding:0}
 ul.ings li{padding:8px 4px;border-bottom:1px solid var(--surface-2);display:flex;gap:10px;align-items:baseline}
 ul.ings li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none;transform:translateY(-2px)}
-ol.steps{margin:0;padding-inline-start:24px}
-ol.steps li{padding:6px 0}
-ol.steps li::marker{color:var(--accent);font-weight:800}
+ol.steps{list-style:none;margin:0;padding:0}
+ol.steps li{padding:6px 0;display:flex;gap:9px;align-items:flex-start}
+ol.steps .step-num{color:var(--accent);font-weight:800;flex:none;min-width:1.7em}
+ol.steps .step-text{flex:1;min-width:0}
 .notes{white-space:pre-wrap;background:var(--surface-2);border-radius:12px;padding:12px 16px}
 .banner{margin-top:22px;background:var(--pastel-peach);border:1px solid #f3cdaa;border-radius:var(--radius);padding:16px 18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .banner p{margin:0;font-weight:600;margin-inline-end:auto}
@@ -567,7 +568,7 @@ function renderRecipe(){
     <h2>מצרכים</h2>
     <ul class="ings">${r.ingredients.map(i=>`<li>${esc(scaleIngredient(i,multiplier))}</li>`).join("") || "<li>לא צוינו מצרכים</li>"}</ul>
     <h2>אופן ההכנה</h2>
-    <ol class="steps">${r.steps.map(s=>`<li>${esc(s)}</li>`).join("") || "<li>לא צוינו שלבים</li>"}</ol>
+    <ol class="steps">${r.steps.map((s,i)=>`<li><span class="step-num" aria-hidden="true">${i+1}.</span><span class="step-text">${esc(s)}</span></li>`).join("") || "<li>לא צוינו שלבים</li>"}</ol>
     ${r.notes?`<h2>הערות</h2><div class="notes">${esc(r.notes)}</div>`:""}
     ${multiplier!==1?`<p class="print-only">כמויות מוכפלות ×${multiplier}</p>`:""}
     <div class="actions">
@@ -613,7 +614,7 @@ async function shareRecipe(r){
 /* ============ ייצוא קובץ HTML עצמאי ============ */
 function recipeHtmlDocument(r){
   const ings = r.ingredients.map(i=>`<li>${esc(scaleIngredient(i,multiplier))}</li>`).join("");
-  const steps = r.steps.map(s=>`<li>${esc(s)}</li>`).join("");
+  const steps = r.steps.map((s,i)=>`<li><span class="step-num" aria-hidden="true">${i+1}.</span><span class="step-text">${esc(s)}</span></li>`).join("");
   return `<!DOCTYPE html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -629,8 +630,8 @@ h2{margin:26px 0 10px;font-size:1.2rem;border-bottom:3px solid #dcf2e4;padding-b
 .meta,.mult-note{color:#6f6a5e;font-size:.95rem}
 ul{list-style:none;margin:0;padding:0}
 ul li{padding:7px 4px;border-bottom:1px solid #eef3ee}
-ol{margin:0;padding-inline-start:24px} ol li{padding:5px 0}
-ol li::marker{color:#2e7563;font-weight:800}
+ol{list-style:none;margin:0;padding:0} ol li{padding:5px 0;display:flex;gap:9px;align-items:flex-start}
+.step-num{color:#2e7563;font-weight:800;flex:none;min-width:1.7em}.step-text{flex:1;min-width:0}
 .notes{white-space:pre-wrap;background:#eef3ee;border-radius:12px;padding:12px 16px}
 a{color:#2e7563}
 @media print{body{background:#fff}main{box-shadow:none;border:none;margin:0;max-width:none}}
@@ -692,10 +693,12 @@ const PDF_STEP_INNER_W = Math.floor(PDF_CONTENT_W*0.65) - 23; // ריפוד + ק
 const PDF_STYLES = {
   ingItem: "padding:6px 2px;border-bottom:1px solid #eef3ee;font-size:15px;line-height:1.5",
   ingSub: "padding:16px 2px 5px;font-size:16px;line-height:1.4;font-weight:800;color:#2e5f52",
-  stepItem: "padding:4px 0 9px;font-size:16px;line-height:1.6",
+  stepItem: "padding:4px 0 9px;font-size:16px;line-height:1.6;display:flex;gap:9px;align-items:flex-start",
+  stepNum: "color:#2e7563;font-weight:800;flex:none;min-width:1.7em",
+  stepText: "flex:1;min-width:0",
   colHead: "margin:0 0 12px;font-size:21px;line-height:1.3;border-bottom:3px solid #dcf2e4;padding-bottom:6px",
   list: "list-style:none;margin:0;padding:0",
-  stepsList: "margin:0;padding-right:26px"
+  stepsList: "list-style:none;margin:0;padding:0"
 };
 /* חלוקת עמודה לעמודים: items=[{h,keepNext}], capForPage(idx)=גובה פנוי בעמוד.
    כותרת משנה (keepNext) לא נשארת לבד בתחתית עמוד. */
@@ -729,7 +732,7 @@ async function downloadRecipePdf(r, btn){
       ? `<li data-keep-next style="${PDF_STYLES.ingSub}">${esc(i)}</li>`
       : `<li style="${PDF_STYLES.ingItem}">${esc(scaleIngredient(i,multiplier))}</li>`)
       : [`<li style="${PDF_STYLES.ingItem}">לא צוינו מצרכים</li>`];
-    const stepHtml = r.steps.length ? r.steps.map(s=>`<li style="${PDF_STYLES.stepItem}">${esc(s)}</li>`)
+    const stepHtml = r.steps.length ? r.steps.map((s,i)=>`<li style="${PDF_STYLES.stepItem}"><span style="${PDF_STYLES.stepNum}" aria-hidden="true">${i+1}.</span><span style="${PDF_STYLES.stepText}">${esc(s)}</span></li>`)
       : [`<li style="${PDF_STYLES.stepItem}">לא צוינו שלבים</li>`];
     const headerHtml = `<div style="margin-bottom:18px">
       ${r.category?`<span style="display:inline-block;background:#dcf2e4;color:#2e5f52;border-radius:999px;padding:2px 14px;font-size:14px;font-weight:700">${esc(r.category)}</span>`:""}
@@ -739,7 +742,7 @@ async function downloadRecipePdf(r, btn){
     const contHeaderHtml = `<div style="margin-bottom:14px;font-size:17px;font-weight:800;color:#2e5f52">${esc(r.name)} <span style="font-weight:600;color:#6f6a5e">(המשך)</span></div>`;
     const footerHtml = (r.notes || r.source) ? `<div style="margin-top:22px">
       ${r.notes?`<h2 style="${PDF_STYLES.colHead}">הערות</h2><div style="white-space:pre-wrap;background:#eef3ee;border-radius:12px;padding:12px 16px;font-size:15px;line-height:1.55">${esc(r.notes)}</div>`:""}
-      ${r.source?`<p style="color:#6f6a5e;font-size:13.5px;margin:14px 0 0;overflow-wrap:anywhere">מקור: <span dir="ltr">${esc(r.source)}</span></p>`:""}
+      ${r.source?`<p data-pdf-source style="color:#2e7563;font-size:13.5px;margin:14px 0 0;overflow-wrap:anywhere">מקור: <span dir="ltr" style="text-decoration:underline">${esc(r.source)}</span></p>`:""}
       </div>` : "";
 
     /* מדידה מחוץ למסך, באותם סגנונות ורוחבי עמודות כמו ברינדור */
@@ -813,6 +816,20 @@ async function downloadRecipePdf(r, btn){
         </div>
         ${p===footerPage ? footerHtml : ""}`;
       document.body.appendChild(node); nodes.push(node);
+      /* מיקום בלוק המקור יחסית לדף המרונדר, לפני שה־node מוסר */
+      let sourceRect = null;
+      if(p===footerPage && /^https?:\/\//i.test(r.source || "")){
+        const srcEl = node.querySelector("[data-pdf-source]");
+        if(srcEl){
+          const nr = node.getBoundingClientRect(), sr = srcEl.getBoundingClientRect();
+          if(nr.width > 0 && nr.height > 0 && sr.width > 0 && sr.height > 0){
+            sourceRect = {
+              x:(sr.left-nr.left)/nr.width, y:(sr.top-nr.top)/nr.height,
+              w:sr.width/nr.width, h:sr.height/nr.height
+            };
+          }
+        }
+      }
       const canvas = await window.html2canvas(node, {scale:2, backgroundColor:"#fffefa", useCORS:true, logging:false});
       node.remove();
       if(p > 0) pdf.addPage();
@@ -820,7 +837,19 @@ async function downloadRecipePdf(r, btn){
       pdf.rect(0,0,pageW,pageH,"F");
       let drawW = pageW, drawH = canvas.height * pageW / canvas.width;
       if(drawH > pageH){ const f = pageH/drawH; drawW *= f; drawH = pageH; }
-      pdf.addImage(canvas.toDataURL("image/jpeg",0.92), "JPEG", (pageW-drawW)/2, 0, drawW, drawH);
+      const drawX = (pageW-drawW)/2;
+      pdf.addImage(canvas.toDataURL("image/jpeg",0.92), "JPEG", drawX, 0, drawW, drawH);
+      if(sourceRect){
+        /* הרחבה קלה של אזור הלחיצה סביב הטקסט */
+        const padX = 1.5, padY = 1;
+        pdf.link(
+          Math.max(0, drawX + sourceRect.x*drawW - padX),
+          Math.max(0, sourceRect.y*drawH - padY),
+          Math.min(pageW, sourceRect.w*drawW + padX*2),
+          sourceRect.h*drawH + padY*2,
+          {url:r.source}
+        );
+      }
     }
     const fileName = pdfFileName(r);
     const blob = pdf.output("blob");
