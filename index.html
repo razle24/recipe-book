@@ -96,6 +96,17 @@ form textarea.tall{min-height:170px}
 .hidden{display:none!important}
 footer{color:var(--muted);text-align:center;font-size:.88rem;margin-top:44px}
 @media (max-width:560px){.panel{padding:17px}.top-in{padding:11px 14px}.btn{padding:8px 13px}}
+.print-only{display:none}
+@media print{
+  body{background:#fff}
+  header.top,.actions,.mult,.banner,.toast,footer,#btn-back{display:none!important}
+  .wrap{max-width:none;padding:0}
+  .panel{box-shadow:none;border:none;border-radius:0;margin:0;padding:8px 4px}
+  .panel h2{border-bottom:2px solid #ccc}
+  .tag{background:#eee!important;border:1px solid #ccc}
+  .print-only{display:block;color:#444;font-weight:600;margin:6px 0}
+  a{color:#222;text-decoration:none}
+}
 </style>
 </head>
 <body>
@@ -108,6 +119,8 @@ footer{color:var(--muted);text-align:center;font-size:.88rem;margin-top:44px}
   <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
 </svg>
 
@@ -311,7 +324,81 @@ function evalSimple(t){
   if(t.includes("/")){ const [a,b] = t.split("/"); return (+a)/(+b); }
   return parseFloat(t);
 }
-/* מכפיל את הכמות הראשונה בשורת מצרך; שורות בלי כמות נשארות כמו שהן */
+/* ===== המרת יחידות מידה =====
+   משפחות: מסה (גרם/ק״ג), נפח (מ״ל/ליטר), כפיות/כפות/כוסות.
+   כל יחידה מומרת לבסיס המשפחה, ואז נבחרת היחידה הקריאה ביותר. */
+const UNIT_DEFS = [
+  // [aliases, family, factorToBase, lang]
+  [["קילוגרם","ק״ג",'ק"ג',"קילו","kg"],"mass",1000,"he"],
+  [["גרם","ג׳","ג'","grams","gram","g"],"mass",1,"he"],
+  [["מיליליטר","מ״ל",'מ"ל',"ml"],"vol",1,"he"],
+  [["ליטר","liters","liter","litres","litre","l"],"vol",1000,"he"],
+  [["כפיות","כפית","teaspoons","teaspoon","tsp"],"spoon",1,"he"],
+  [["כפות","כף","tablespoons","tablespoon","tbsp"],"spoon",3,"he"],
+  [["כוסות","כוס","cups","cup"],"spoon",48,"he"],
+];
+const UNIT_ALIASES = [];
+for(const [aliases,family,factor] of UNIT_DEFS)
+  for(const a of aliases) UNIT_ALIASES.push({alias:a, family, factor, en:/^[a-z]/i.test(a)});
+UNIT_ALIASES.sort((a,b)=>b.alias.length-a.alias.length);
+
+function parseUnitAt(rest){
+  const m = rest.match(/^\s*/);
+  const afterSpace = rest.slice(m[0].length);
+  for(const u of UNIT_ALIASES){
+    if(afterSpace.toLowerCase().startsWith(u.alias.toLowerCase())){
+      const next = afterSpace[u.alias.length];
+      if(next===undefined || /[\s,.:;()\-]/.test(next))
+        return { ...u, length: m[0].length + u.alias.length };
+    }
+  }
+  return null;
+}
+/* עיצוב כמות ביחידה גדולה: שבר נחמד אם מדויק, אחרת עשרוני קצר (1.35 ק״ג) */
+function formatBig(v){
+  const frac = v - Math.floor(v);
+  const nice = FRACTIONS.some(([f])=>Math.abs(frac-f)<=0.01);
+  if(nice) return formatQty(v);
+  return String(Math.round(v*100)/100).replace(/\.?0+$/,"");
+}
+function isNiceFrac(v){
+  const frac = v - Math.floor(v);
+  return FRACTIONS.some(([f])=>Math.abs(frac-f)<=0.03);
+}
+/* בוחר יחידת תצוגה לערך בבסיס המשפחה; מחזיר {divisor, label(value)} */
+function chooseUnit(family, baseVal, en, origFactor){
+  if(family==="mass"){
+    if(baseVal>=1000) return {div:1000, big:true, label:()=> en?"kg":"ק״ג"};
+    return {div:1, label:()=> en?"g":"גרם"};
+  }
+  if(family==="vol"){
+    if(baseVal>=1000) return {div:1000, big:true, label:()=> en?"l":"ליטר"};
+    return {div:1, label:()=> en?"ml":"מ״ל"};
+  }
+  // spoon: בסיס = כפיות; כף=3, כוס=48 (16 כפות)
+  const tbsp = baseVal/3, cup = baseVal/48;
+  if(tbsp>=16 && isNiceFrac(cup))
+    return {div:48, label:v=> en?(v===1?"cup":"cups"):(v===1||v<1?"כוס":"כוסות")};
+  if(origFactor===48 && cup>=0.25 && isNiceFrac(cup))
+    return {div:48, label:v=> en?(v===1?"cup":"cups"):(v===1||v<1?"כוס":"כוסות")};
+  if(baseVal>=3 && isNiceFrac(tbsp))
+    return {div:3, label:v=> en?"tbsp":(v===1?"כף":"כפות")};
+  return {div:1, label:v=> en?"tsp":(v===1||v<1?"כפית":"כפיות")};
+}
+function convertQty(value, unit){
+  const base = value * unit.factor;
+  const c = chooseUnit(unit.family, base, unit.en, unit.factor);
+  const v = base / c.div;
+  return (c.big ? formatBig(v) : formatQty(v)) + " " + c.label(v);
+}
+function convertRange(a, b, unit){
+  const baseB = b * unit.factor;
+  const c = chooseUnit(unit.family, baseB, unit.en, unit.factor);
+  const va = (a*unit.factor)/c.div, vb = baseB/c.div;
+  const fmt = c.big ? formatBig : formatQty;
+  return fmt(va) + "-" + fmt(vb) + " " + c.label(vb);
+}
+/* מכפיל את הכמות הראשונה בשורת מצרך, עם המרת יחידות; שורות בלי כמות נשארות כמו שהן */
 function scaleIngredient(line, factor){
   if(factor === 1) return line;
   const trimmed = line.replace(/^\s+/,"");
@@ -319,6 +406,12 @@ function scaleIngredient(line, factor){
   const q = parseQtyAt(trimmed);
   if(!q) return line;
   const rest = trimmed.slice(q.length);
+  const unit = parseUnitAt(rest);
+  if(unit){
+    const tail = rest.slice(unit.length);
+    if(q.range) return lead + convertRange(q.range[0]*factor, q.range[1]*factor, unit) + tail;
+    return lead + convertQty(q.value*factor, unit) + tail;
+  }
   if(q.range) return lead + formatQty(q.range[0]*factor) + "-" + formatQty(q.range[1]*factor) + rest;
   return lead + formatQty(q.value*factor) + rest;
 }
@@ -434,8 +527,11 @@ function renderRecipe(){
     <h2>אופן ההכנה</h2>
     <ol class="steps">${r.steps.map(s=>`<li>${esc(s)}</li>`).join("") || "<li>לא צוינו שלבים</li>"}</ol>
     ${r.notes?`<h2>הערות</h2><div class="notes">${esc(r.notes)}</div>`:""}
+    ${multiplier!==1?`<p class="print-only">כמויות מוכפלות ×${multiplier}</p>`:""}
     <div class="actions">
-      <button class="btn primary" type="button" id="btn-share"><svg aria-hidden="true"><use href="#i-share"/></svg>שיתוף מתכון</button>
+      <button class="btn primary" type="button" id="btn-print"><svg aria-hidden="true"><use href="#i-print"/></svg>ייצוא PDF / הדפסה</button>
+      <button class="btn" type="button" id="btn-download"><svg aria-hidden="true"><use href="#i-download"/></svg>הורדת קובץ HTML</button>
+      <button class="btn" type="button" id="btn-share"><svg aria-hidden="true"><use href="#i-share"/></svg>שיתוף בקישור</button>
       ${sharedRecipe ? "" : `
       <button class="btn" type="button" id="btn-edit"><svg aria-hidden="true"><use href="#i-edit"/></svg>עריכה</button>
       <button class="btn danger" type="button" id="btn-delete"><svg aria-hidden="true"><use href="#i-trash"/></svg>מחיקה</button>`}
@@ -449,6 +545,8 @@ function renderRecipe(){
     if(v>0){ multiplier=v; renderRecipe(); }
   };
   $("btn-share").onclick = ()=>shareRecipe(r);
+  $("btn-print").onclick = ()=>window.print();
+  $("btn-download").onclick = ()=>downloadRecipeHtml(r);
   if(!sharedRecipe){
     $("btn-edit").onclick = ()=>openForm(r);
     $("btn-delete").onclick = ()=>{
@@ -466,6 +564,50 @@ async function shareRecipe(r){
   }
   try{ await navigator.clipboard.writeText(url); toast("קישור השיתוף הועתק"); }
   catch(e){ prompt("העתיקי את קישור השיתוף:", url); }
+}
+
+/* ============ ייצוא קובץ HTML עצמאי ============ */
+function recipeHtmlDocument(r){
+  const ings = r.ingredients.map(i=>`<li>${esc(scaleIngredient(i,multiplier))}</li>`).join("");
+  const steps = r.steps.map(s=>`<li>${esc(s)}</li>`).join("");
+  return `<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(r.name)}</title>
+<style>
+body{margin:0;background:linear-gradient(160deg,#faf7f0,#f2f5ec 45%,#edf3f8);color:#35312b;
+font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;line-height:1.6}
+main{max-width:680px;margin:28px auto;padding:28px 30px;background:#fffefa;border:1px solid #e6dfd2;
+border-radius:20px;box-shadow:0 6px 24px rgba(90,80,60,.14)}
+.tag{display:inline-block;background:#dcf2e4;color:#2e5f52;border-radius:999px;padding:2px 12px;font-size:.85rem;font-weight:700}
+h1{margin:10px 0 6px;font-size:1.8rem;line-height:1.25}
+h2{margin:26px 0 10px;font-size:1.2rem;border-bottom:3px solid #dcf2e4;padding-bottom:6px}
+.meta,.mult-note{color:#6f6a5e;font-size:.95rem}
+ul{list-style:none;margin:0;padding:0}
+ul li{padding:7px 4px;border-bottom:1px solid #eef3ee}
+ol{margin:0;padding-inline-start:24px} ol li{padding:5px 0}
+ol li::marker{color:#2e7563;font-weight:800}
+.notes{white-space:pre-wrap;background:#eef3ee;border-radius:12px;padding:12px 16px}
+a{color:#2e7563}
+@media print{body{background:#fff}main{box-shadow:none;border:none;margin:0;max-width:none}}
+</style></head><body><main>
+${r.category?`<span class="tag">${esc(r.category)}</span>`:""}
+<h1>${esc(r.name)}</h1>
+${multiplier!==1?`<p class="mult-note">כמויות מוכפלות ×${multiplier}</p>`:""}
+<h2>מצרכים</h2><ul>${ings||"<li>לא צוינו מצרכים</li>"}</ul>
+<h2>אופן ההכנה</h2><ol>${steps||"<li>לא צוינו שלבים</li>"}</ol>
+${r.notes?`<h2>הערות</h2><div class="notes">${esc(r.notes)}</div>`:""}
+${r.source?`<p class="meta">מקור: <a href="${esc(r.source)}" dir="ltr">${esc(r.source)}</a></p>`:""}
+</main></body></html>`;
+}
+function downloadRecipeHtml(r){
+  const blob = new Blob([recipeHtmlDocument(r)], {type:"text/html;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (r.name.replace(/[\\/:*?"<>|]+/g," ").trim() || "מתכון") + ".html";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+  toast("קובץ המתכון הורד");
 }
 
 /* ============ טופס ============ */
