@@ -2,9 +2,25 @@
 // extract its caption from meta tags, so the app can parse it into a recipe.
 // Instagram often blocks unauthenticated scraping; the app falls back to
 // letting the user paste the caption manually.
+const MAX_BYTES = 2 * 1024 * 1024;
+const TIMEOUT_MS = 12000;
+
+export function isAllowedInstagramUrl(u) {
+  try {
+    const url = new URL(u);
+    return (
+      url.protocol === 'https:' &&
+      /^(www\.|m\.)?instagram\.com$/i.test(url.hostname) &&
+      /^\/(reel|reels|p|tv|share\/(reel|p))\//i.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(req, res) {
   const url = req.query.url;
-  if (!url || !/^https:\/\/(www\.)?instagram\.com\/(reel|p|tv)\//.test(url)) {
+  if (!url || !isAllowedInstagramUrl(url)) {
     return res.status(400).json({ error: 'invalid_url' });
   }
   try {
@@ -15,9 +31,15 @@ export default async function handler(req, res) {
         'Accept-Language': 'he-IL,he;q=0.9,en;q=0.8',
       },
       redirect: 'follow',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    // היעד הסופי אחרי הפניות חייב להישאר באינסטגרם (מניעת SSRF)
+    if (r.url && !isAllowedInstagramUrl(r.url) && !/^https:\/\/(www\.|m\.)?instagram\.com\//i.test(r.url)) {
+      return res.status(502).json({ error: 'bad_redirect' });
+    }
     if (!r.ok) return res.status(502).json({ error: 'fetch_failed', status: r.status });
-    const html = await r.text();
+    const html = await readLimited(r, MAX_BYTES);
+    if (html === null) return res.status(502).json({ error: 'too_large' });
     const pick = (prop) => {
       const m =
         html.match(new RegExp(`<meta[^>]+property=["']${prop}["'][^>]+content="([^"]*)"`, 'i')) ||
@@ -32,8 +54,32 @@ export default async function handler(req, res) {
     const caption = extractCaption(description || '');
     return res.status(200).json({ title, caption });
   } catch (e) {
-    return res.status(502).json({ error: 'fetch_error' });
+    const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    return res.status(timeout ? 504 : 502).json({ error: timeout ? 'timeout' : 'fetch_error' });
   }
+}
+
+async function readLimited(response, maxBytes) {
+  if (!response.body || !response.body.getReader) {
+    const text = await response.text();
+    return text.length > maxBytes ? null : text;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let out = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      try { await reader.cancel(); } catch {}
+      return null;
+    }
+    out += decoder.decode(value, { stream: true });
+  }
+  out += decoder.decode();
+  return out;
 }
 
 // og:description usually looks like:
@@ -43,7 +89,6 @@ export function extractCaption(description) {
   let s = cleanText(String(description || ''));
   const quoted = s.match(/:\s*["“]([\s\S]*)["”]\s*$/);
   if (quoted) return cleanText(quoted[1]);
-  // No quotes: strip a leading "N likes, M comments - user on Date:" prefix.
   s = s.replace(
     /^[\d.,]+[KMB]?\s+likes?,\s*[\d.,]+[KMB]?\s+comments?\s*[-–—]\s*\S+(?:\s+on\s+[^:]+)?\s*:\s*/i,
     ''
