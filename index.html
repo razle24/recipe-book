@@ -418,7 +418,7 @@ function scaleIngredient(line, factor){
 
 /* ============ פרסור טקסט חופשי למתכון ============ */
 const ING_HEAD = /^(מצרכים|מרכיבים|ingredients?|חומרים)\s*:?\s*$/i;
-const STEP_HEAD = /^(אופן ההכנה|הכנה|שלבי הכנה|הוראות|instructions?|directions?|method)\s*:?\s*$/i;
+const STEP_HEAD = /^(אופן ההכנה|אופן הכנה|הכנה|שלבי הכנה|הוראות|instructions?|directions?|method)\s*:?\s*$/i;
 const UNIT_RE = /(גרם|ק\"ג|קילו|מ\"ל|ליטר|כוס|כוסות|כף|כפות|כפית|כפיות|יחידות|יחידה|חבילה|חבילות|קופסה|קופסאות|שקית|צרור|ענף|שן|שיני|פרוסות|פרוסה|cups?|tbsp|tsp|grams?|g\b|kg|ml|oz|pinch)/i;
 function looksLikeIngredient(line){
   const t = line.replace(/^[-•*·▪◦]\s*/,"").trim();
@@ -433,6 +433,28 @@ function cleanImportText(s){
     .replace(/&#(\d+);/g, (_,d)=>{ try{return String.fromCodePoint(parseInt(d,10));}catch{return "";} })
     .replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&nbsp;/g," ").replace(/&amp;/g,"&")
     .replace(/[‎‏‪-‮⁦-⁩]/g,"");
+}
+/* כותרת קצרה ומתאימה משורת הכיתוב הראשונה */
+const TITLE_FILLER_LEAD = /^(המתכון|מתכון|איך מכינים|בואו נכין|היום נכין|קבלו את|שימו לב)\s+(ל|את)?\s*/;
+const TITLE_DECOR = new Set(["שלי","שלנו","האגדי","האגדית","אגדי","אגדית","מושלם","מושלמת","מדהים","מדהימה","מטורף","מטורפת","נדיר","נדירה","חלומי","חלומית","הכי","טעים","טעימה","טעימים","מהמם","מהממת","מופלא","מופלאה","אלוהי","אלוהית","פשוט","קל","קלה","מהיר","מהירה","ממכר","ממכרת","עולמי","עולמית","בטירוף","וואו","יאמי","חובה","לשמור","שמרו","מושלמות","מדהימות","מטורפות","טעימות","שיש","חייבים","לנסות","best","ever","amazing","perfect","easy","delicious"]);
+function smartTitle(raw){
+  let t = String(raw||"")
+    .replace(/https?:\/\/\S+/g," ")
+    .replace(/#[^\s#]+/g," ").replace(/@[^\s@]+/g," ")
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu," ")
+    .replace(/["״'`]/g,"")
+    .trim();
+  t = t.split(/\s+[-–—]\s+|[:：,،.!?|•·]/)[0].trim();
+  t = t.replace(TITLE_FILLER_LEAD,"").trim();
+  let words = t.split(/\s+/).filter(Boolean);
+  while(words.length>1 && TITLE_DECOR.has(words[words.length-1].replace(/[^\u0590-\u05FFa-zA-Z]/g,""))) words.pop();
+  const cut = words.findIndex((w,i)=> i>=2 && TITLE_DECOR.has(w));
+  if(cut>1) words = words.slice(0,cut);
+  words = words.slice(0,5);
+  while(words.length>1 && ["של","עם","ב","ו","או","ל"].includes(words[words.length-1])) words.pop();
+  words = words.map((w,i)=> (i>0 && /^ה[\u0590-\u05FF]{3,}$/.test(w) && !["הכנה","הבית"].includes(w)) ? w.slice(1) : w);
+  const out = words.join(" ").replace(/\s+/g," ").trim();
+  return out.length>=2 ? out : String(raw||"").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,"").trim().slice(0,60);
 }
 const META_LINE = /likes?|comments?|לייקים|תגובות/i;
 function parseRecipeText(text, sourceUrl){
@@ -449,7 +471,10 @@ function parseRecipeText(text, sourceUrl){
     if(ING_HEAD.test(line)){ section="ing"; return; }
     if(STEP_HEAD.test(line)){ section="steps"; return; }
     if(!recipe.name && section===null && recipe.ingredients.length===0 && !looksLikeIngredient(line) && !/^\d+[.)]/.test(line) && !META_LINE.test(line)){
-      recipe.name = line.replace(/[:：]$/,"").slice(0,80).trim(); return;
+      recipe.name = smartTitle(line);
+      if(recipe.name && line.trim() !== recipe.name)
+        recipe.notes = "מהכיתוב המקורי: " + line.trim() + (recipe.notes ? "\n" + recipe.notes : "");
+      return;
     }
     // Sub-heading inside ingredients, e.g. "לבצק :" / "שכבה ראשונה- מלית רוגעלך:"
     if(section!=="steps" && line.length<=45 && /[:：]\s*$/.test(line) && !looksLikeIngredient(line)){
@@ -461,7 +486,7 @@ function parseRecipeText(text, sourceUrl){
     if(numbered){ section="steps"; recipe.steps.push(numbered[1]); return; }
     if(looksLikeIngredient(line)){ recipe.ingredients.push(line); return; }
     if(line.length > 40 || recipe.ingredients.length>0){ recipe.steps.push(line); }
-    else if(!recipe.name){ recipe.name = line; }
+    else if(!recipe.name){ recipe.name = smartTitle(line); }
     else { recipe.notes += (recipe.notes?"\n":"") + line; }
   });
   if(!recipe.name) recipe.name = "מתכון מיובא";
@@ -546,7 +571,8 @@ function renderRecipe(){
     ${r.notes?`<h2>הערות</h2><div class="notes">${esc(r.notes)}</div>`:""}
     ${multiplier!==1?`<p class="print-only">כמויות מוכפלות ×${multiplier}</p>`:""}
     <div class="actions">
-      <button class="btn primary" type="button" id="btn-print"><svg aria-hidden="true"><use href="#i-print"/></svg>ייצוא PDF / הדפסה</button>
+      <button class="btn primary" type="button" id="btn-pdf"><svg aria-hidden="true"><use href="#i-download"/></svg>הורדת PDF</button>
+      <button class="btn" type="button" id="btn-print"><svg aria-hidden="true"><use href="#i-print"/></svg>הדפסה</button>
       <button class="btn" type="button" id="btn-download"><svg aria-hidden="true"><use href="#i-download"/></svg>הורדת קובץ HTML</button>
       <button class="btn" type="button" id="btn-share"><svg aria-hidden="true"><use href="#i-share"/></svg>שיתוף בקישור</button>
       ${sharedRecipe ? "" : `
@@ -563,6 +589,7 @@ function renderRecipe(){
   };
   $("btn-share").onclick = ()=>shareRecipe(r);
   $("btn-print").onclick = ()=>window.print();
+  $("btn-pdf").onclick = e=>downloadRecipePdf(r, e.currentTarget);
   $("btn-download").onclick = ()=>downloadRecipeHtml(r);
   if(!sharedRecipe){
     $("btn-edit").onclick = ()=>openForm(r);
@@ -625,6 +652,89 @@ function downloadRecipeHtml(r){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
   toast("קובץ המתכון הורד");
+}
+
+/* ============ ייצוא PDF אמיתי (html2canvas + jsPDF, נטען בעת הצורך) ============ */
+const PDF_LIBS = [
+  "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
+];
+let pdfLibsPromise = null;
+function loadScript(src){
+  return new Promise((resolve,reject)=>{
+    const el = document.createElement("script");
+    el.src = src; el.async = true;
+    const timer = setTimeout(()=>{ el.remove(); reject(new Error("timeout")); }, 15000);
+    el.onload = ()=>{ clearTimeout(timer); resolve(); };
+    el.onerror = ()=>{ clearTimeout(timer); el.remove(); reject(new Error("load failed")); };
+    document.head.appendChild(el);
+  });
+}
+function loadPdfLibs(){
+  if(window.html2canvas && window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+  if(!pdfLibsPromise){
+    pdfLibsPromise = (async()=>{ for(const src of PDF_LIBS) await loadScript(src); })()
+      .catch(err=>{ pdfLibsPromise = null; throw err; });
+  }
+  return pdfLibsPromise;
+}
+function pdfFileName(r){
+  return (r.name.replace(/[\\/:*?"<>|]+/g," ").trim() || "מתכון") + ".pdf";
+}
+async function downloadRecipePdf(r, btn){
+  const original = btn ? btn.innerHTML : "";
+  if(btn){ btn.disabled = true; btn.textContent = "מכינה PDF…"; }
+  let node = null;
+  try{
+    await loadPdfLibs();
+    node = document.createElement("div");
+    node.dir = "rtl"; node.lang = "he";
+    node.style.cssText = "position:fixed;top:0;left:-10000px;width:794px;padding:48px 52px;background:#fffefa;color:#35312b;font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;line-height:1.6;font-size:17px";
+    const ings = r.ingredients.map(i=>`<li style="padding:7px 4px;border-bottom:1px solid #eef3ee">${esc(scaleIngredient(i,multiplier))}</li>`).join("");
+    const steps = r.steps.map(s=>`<li style="padding:5px 0">${esc(s)}</li>`).join("");
+    node.innerHTML = `
+      ${r.category?`<span style="display:inline-block;background:#dcf2e4;color:#2e5f52;border-radius:999px;padding:2px 14px;font-size:14px;font-weight:700">${esc(r.category)}</span>`:""}
+      <h1 style="margin:12px 0 6px;font-size:34px;line-height:1.25">${esc(r.name)}</h1>
+      ${multiplier!==1?`<p style="color:#6f6a5e;margin:4px 0">כמויות מוכפלות ×${multiplier}</p>`:""}
+      <h2 style="margin:28px 0 10px;font-size:22px;border-bottom:3px solid #dcf2e4;padding-bottom:6px">מצרכים</h2>
+      <ul style="list-style:none;margin:0;padding:0">${ings||"<li>לא צוינו מצרכים</li>"}</ul>
+      <h2 style="margin:28px 0 10px;font-size:22px;border-bottom:3px solid #dcf2e4;padding-bottom:6px">אופן ההכנה</h2>
+      <ol style="margin:0;padding-inline-start:26px">${steps||"<li>לא צוינו שלבים</li>"}</ol>
+      ${r.notes?`<h2 style="margin:28px 0 10px;font-size:22px;border-bottom:3px solid #dcf2e4;padding-bottom:6px">הערות</h2><div style="white-space:pre-wrap;background:#eef3ee;border-radius:12px;padding:12px 16px">${esc(r.notes)}</div>`:""}
+      ${r.source?`<p style="color:#6f6a5e;font-size:14px;margin-top:24px">מקור: <span dir="ltr">${esc(r.source)}</span></p>`:""}`;
+    document.body.appendChild(node);
+    const canvas = await window.html2canvas(node, {scale:2, backgroundColor:"#fffefa", useCORS:true, logging:false});
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({unit:"mm", format:"a4", orientation:"portrait"});
+    const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
+    const imgH = canvas.height * pageW / canvas.width;
+    const img = canvas.toDataURL("image/jpeg", 0.92);
+    let y = 0;
+    while(true){
+      if(y > 0) pdf.addPage();
+      pdf.addImage(img, "JPEG", 0, -y, pageW, imgH);
+      y += pageH;
+      if(y >= imgH) break;
+    }
+    const fileName = pdfFileName(r);
+    const blob = pdf.output("blob");
+    const file = new File([blob], fileName, {type:"application/pdf"});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      try{ await navigator.share({files:[file], title:r.name}); toast("ה־PDF מוכן לשיתוף/שמירה"); return; }
+      catch(e){ if(e && e.name==="AbortError") return; }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+    toast("קובץ ה־PDF הורד");
+  }catch(err){
+    toast("לא הצלחתי ליצור PDF (אולי אין חיבור). מנסה הדפסה במקום…");
+    setTimeout(()=>window.print(), 600);
+  }finally{
+    if(node) node.remove();
+    if(btn){ btn.disabled = false; btn.innerHTML = original; }
+  }
 }
 
 /* ============ טופס ============ */
@@ -715,7 +825,7 @@ function init(){
 }
 if(typeof document !== "undefined") document.addEventListener("DOMContentLoaded", init);
 if(typeof module !== "undefined" && module.exports){
-  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty };
+  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty, smartTitle };
 }
 </script>
 </body>
