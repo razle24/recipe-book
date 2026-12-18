@@ -95,13 +95,18 @@ form textarea.tall{min-height:170px}
 /* צ׳יפי קטגוריות קיימות: מלבנים מעוגלים בשורות מתחת לשדה, בלי מראה של dropdown */
 .cat-chips{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
 .cat-chip{border:1.5px solid;border-radius:14px;padding:7px 15px;font-weight:700;
-  animation:cat-chip-in .35s cubic-bezier(.2,.9,.3,1.2) both;
-  transition:transform .15s ease,box-shadow .15s ease,filter .15s ease}
-.cat-chip:hover{transform:translateY(-1px);filter:brightness(1.03)}
-.cat-chip:active{transform:scale(.96)}
+  transition:box-shadow .15s ease,filter .15s ease}
+/* אנימציה רק בהופעת הצ׳יפים: כניסה קפיצית מדורגת, ואז סטטי לגמרי */
+.cat-chips.cat-chips-enter .cat-chip{
+  animation:cat-chip-in .6s cubic-bezier(.34,1.56,.64,1) backwards;
+  animation-delay:calc(var(--i,0)*85ms)}
+.cat-chip:hover{filter:brightness(1.03)}
 .cat-chip[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4.5px var(--cat-deep);filter:saturate(1.25)}
-@keyframes cat-chip-in{from{opacity:0;transform:translateY(9px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media (prefers-reduced-motion:reduce){.cat-chip{animation:none;transition:none}}
+@keyframes cat-chip-in{
+  0%{opacity:0;transform:translateY(20px) scale(.75) rotate(-2deg)}
+  60%{opacity:1;transform:translateY(-5px) scale(1.07) rotate(1deg)}
+  100%{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
+@media (prefers-reduced-motion:reduce){.cat-chips.cat-chips-enter .cat-chip{animation:none}.cat-chip{transition:none}}
 .status{margin-top:14px;padding:11px 15px;border-radius:12px;display:none}
 .status.show{display:block}
 .status.err{background:#fde3e3;color:var(--danger)}
@@ -1022,16 +1027,26 @@ function syncTitleChips(){
   document.querySelectorAll("#title-chips .title-chip").forEach(ch=>
     ch.setAttribute("aria-pressed", String(ch.dataset.title===val)));
 }
-/* צ׳יפים צבעוניים בשורות מתחת לשדה; כל רינדור מנגן אנימציית הופעה מדורגת */
-function renderCatChips(){
+/* צ׳יפים צבעוניים בשורות מתחת לשדה.
+   אנימציית כניסה בולטת רק בהופעה הראשונה (פתיחת טופס);
+   בסינון בהקלדה ובבחירה הם פשוט מתחלפים בלי שום אנימציה, ונשארים סטטיים. */
+function renderCatChips(animateEntrance){
   const input = $("f-category"), box = $("cat-chips");
   const list = categorySuggestions(input.value);
   const val = input.value.trim();
+  const shouldAnimate = list.length>0 && animateEntrance===true;
+  /* מסירים את מחלקת הכניסה לפני בניית הצ׳יפים, כדי שרינדור סינון לא ינגן אנימציה */
+  box.classList.remove("cat-chips-enter");
   box.innerHTML = list.map((c,i)=>{
     const col = categoryColor(c);
-    return `<button type="button" class="cat-chip" data-cat-suggest="${esc(c)}" aria-pressed="${c===val}" style="background:${col.bg};border-color:${col.deep};color:${col.ink};--cat-deep:${col.deep};animation-delay:${Math.min(i,14)*40}ms">${esc(c)}</button>`;
+    return `<button type="button" class="cat-chip" data-cat-suggest="${esc(c)}" aria-pressed="${c===val}" style="background:${col.bg};border-color:${col.deep};color:${col.ink};--cat-deep:${col.deep};--i:${Math.min(i,12)}">${esc(c)}</button>`;
   }).join("");
   box.classList.toggle("hidden", list.length===0);
+  if(shouldAnimate){
+    /* reflow כפוי לפני הוספת המחלקה, כדי שהאנימציה תתחיל מחדש בכל הופעה */
+    void box.offsetWidth;
+    box.classList.add("cat-chips-enter");
+  }
 }
 function openForm(r, opts){
   const importDraft = !!(opts && opts.importDraft);
@@ -1052,7 +1067,7 @@ function openForm(r, opts){
   $("f-source").value = r?.source||""; $("f-notes").value = r?.notes||"";
   $("form-error").classList.remove("show");
   show("view-form");
-  renderCatChips(); /* אחרי ההצגה, כדי שאנימציית הצ׳יפים תיראה */
+  renderCatChips(true); /* אחרי ההצגה, עם אנימציית כניסה בכל פתיחת טופס */
   // בלי focus אוטומטי במובייל, כדי לא להקפיץ מקלדת; בדסקטופ מסמנים לעריכה מיידית
   if(!window.matchMedia || !window.matchMedia("(pointer: coarse)").matches){
     nameInput.focus(); if(nameInput.value) nameInput.select();
@@ -1138,7 +1153,8 @@ function init(){
     syncTitleChips();
   });
   const catInput = $("f-category");
-  catInput.addEventListener("input", renderCatChips);
+  /* סינון בהקלדה בלי שום אנימציה — הצגה/הסתרה בלבד */
+  catInput.addEventListener("input", ()=>renderCatChips(false));
   catInput.addEventListener("keydown", e=>{
     if(e.key==="ArrowDown"){
       const first = document.querySelector("#cat-chips .cat-chip");
@@ -1151,7 +1167,7 @@ function init(){
     const b = e.target.closest("[data-cat-suggest]"); if(!b) return;
     catInput.value = b.dataset.catSuggest;
     catInput.focus();
-    renderCatChips(); /* מסמן את הנבחר ומציג שוב את כל הקיימות */
+    renderCatChips(false); /* מסמן את הנבחר ומציג שוב את כל הקיימות, בלי אנימציה */
   };
   $("search").oninput = renderList;
   $("chips").onclick = e=>{ const b=e.target.closest("[data-cat]"); if(b){ activeCategory=b.dataset.cat; renderList(); } };
