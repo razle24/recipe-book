@@ -38,10 +38,6 @@ header.top{position:sticky;top:0;z-index:20;background:rgba(250,247,240,.92);bac
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;font-weight:600;color:var(--muted)}
 .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.chip:nth-child(5n+1){background:var(--pastel-butter)} .chip:nth-child(5n+2){background:var(--pastel-mint)}
-.chip:nth-child(5n+3){background:var(--pastel-sky)} .chip:nth-child(5n+4){background:var(--pastel-lilac)}
-.chip:nth-child(5n+5){background:var(--pastel-peach)}
-.chip[aria-pressed="true"]{background:var(--accent)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:18px}
 .card{--card-bg:var(--pastel-butter);--card-deep:var(--pastel-butter-deep);
   background:var(--card-bg);border:1.5px solid color-mix(in srgb,var(--card-deep) 45%,#fff);
@@ -96,6 +92,13 @@ form textarea.tall{min-height:170px}
 .title-chip{border:1px solid var(--line);background:var(--accent-soft);border-radius:999px;
   padding:6px 14px;font-weight:700;color:var(--ink);max-width:100%}
 .title-chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.cat-suggestions{margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  background:var(--surface);box-shadow:var(--shadow);max-height:264px;overflow-y:auto}
+.cat-suggestion{display:flex;align-items:center;gap:10px;width:100%;text-align:start;border:none;
+  border-bottom:1px solid rgba(255,255,255,.75);padding:11px 14px;font-weight:700;color:var(--ink)}
+.cat-suggestion:last-child{border-bottom:none}
+.cat-suggestion .dot{width:12px;height:12px;border-radius:50%;flex:none;border:1.5px solid rgba(0,0,0,.14)}
+.cat-suggestion:active{filter:brightness(.97)}
 .status{margin-top:14px;padding:11px 15px;border-radius:12px;display:none}
 .status.show{display:block}
 .status.err{background:#fde3e3;color:var(--danger)}
@@ -184,8 +187,9 @@ footer{color:var(--muted);text-align:center;font-size:.88rem;margin-top:44px}
       </div>
       <div class="field">
         <label for="f-category">קטגוריה</label>
-        <input id="f-category" type="text" list="cat-list" autocomplete="off" placeholder="עוגות, עיקריות, סלטים…">
-        <datalist id="cat-list"></datalist>
+        <input id="f-category" type="text" autocomplete="off" placeholder="התחילי להקליד, למשל: עוג…"
+          role="combobox" aria-expanded="false" aria-controls="cat-suggestions" aria-autocomplete="list">
+        <div class="cat-suggestions hidden" id="cat-suggestions" role="listbox" aria-label="הצעות קטגוריה"></div>
       </div>
       <div class="field">
         <label for="f-ingredients">מצרכים <span class="hint">(שורה לכל מצרך, עם כמות בהתחלה כדי שההכפלה תעבוד)</span></label>
@@ -287,6 +291,57 @@ let currentId = null;      // מזהה מתכון מוצג
 let sharedRecipe = null;   // מתכון שהגיע מקישור שיתוף
 let editingId = null;      // null = חדש
 let multiplier = 1;
+
+/* ============ קטגוריות וצבעים ============ */
+/* פלטת פסטל רגועה בלי ורוד דומיננטי; לכל קטגוריה צבע קבוע בכל האפליקציה */
+const CATEGORY_PALETTE = [
+  {bg:"#fdf0c8", deep:"#dfb54f", ink:"#6b5510"}, /* צהוב חמאה */
+  {bg:"#dcf2e4", deep:"#7fc79b", ink:"#25614a"}, /* מנטה */
+  {bg:"#ddeefb", deep:"#7db3dd", ink:"#2c5a7c"}, /* תכלת */
+  {bg:"#eae2f8", deep:"#a98fd6", ink:"#57407d"}, /* לילך */
+  {bg:"#fde8d7", deep:"#eba26f", ink:"#7d4c22"}, /* אפרסק */
+  {bg:"#e6efdc", deep:"#a9c48d", ink:"#4c612f"}, /* מרווה */
+  {bg:"#d9f0ee", deep:"#7fc4bd", ink:"#25635d"}, /* טורקיז בהיר */
+  {bg:"#f3e5d8", deep:"#d8a48f", ink:"#71452f"}  /* חימר בהיר */
+];
+const DEFAULT_CATEGORIES = ["עוגות ועוגיות","קינוחים","עיקריות","סלטים","מרקים","מאפים ולחמים","תוספות","ארוחות בוקר"];
+const DEFAULT_CATEGORY_COLORS = {
+  "עוגות ועוגיות":0, "קינוחים":3, "עיקריות":1, "סלטים":5,
+  "מרקים":4, "מאפים ולחמים":7, "תוספות":2, "ארוחות בוקר":6
+};
+function categoryColor(name){
+  const key = String(name||"").trim();
+  if(key in DEFAULT_CATEGORY_COLORS) return CATEGORY_PALETTE[DEFAULT_CATEGORY_COLORS[key]];
+  let h = 0;
+  for(const ch of key) h = ((h*31) + ch.codePointAt(0)) >>> 0;
+  return CATEGORY_PALETTE[h % CATEGORY_PALETTE.length];
+}
+function catStyle(name){
+  const c = categoryColor(name);
+  return `background:${c.bg};border-color:${c.deep};color:${c.ink}`;
+}
+function tagHtml(category){
+  return category ? `<span class="tag" style="${catStyle(category)}">${esc(category)}</span>` : "";
+}
+/* כל הקטגוריות להשלמה: ברירת מחדל בסדר קבוע, ואז קטגוריות בשימוש לפי א״ב, בלי כפילויות */
+function allCategories(){
+  const seen = new Set(DEFAULT_CATEGORIES);
+  const custom = [];
+  for(const r of store.recipes){
+    const c = String(r.category||"").trim();
+    if(c && !seen.has(c)){ seen.add(c); custom.push(c); }
+  }
+  custom.sort((a,b)=>a.localeCompare(b,"he"));
+  return [...DEFAULT_CATEGORIES, ...custom];
+}
+function categorySuggestions(query){
+  const q = String(query||"").trim().toLowerCase();
+  const all = allCategories();
+  if(!q) return all;
+  const starts = all.filter(c=>c.toLowerCase().startsWith(q));
+  const contains = all.filter(c=>!c.toLowerCase().startsWith(q) && c.toLowerCase().includes(q));
+  return [...starts, ...contains].filter(c=>c.toLowerCase()!==q);
+}
 
 /* ============ הכפלת כמויות ============ */
 const HEB_NUMBERS = {
@@ -606,20 +661,24 @@ function categories(){
 }
 function renderList(){
   const q = $("search").value.trim().toLowerCase();
-  $("chips").innerHTML = categories().map(c=>
-    `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c===activeCategory}">${esc(c)}</button>`).join("");
-  $("cat-list").innerHTML = categories().slice(1).map(c=>`<option value="${esc(c)}">`).join("");
+  $("chips").innerHTML = categories().map(c=>{
+    const colored = c!=="הכול" && c!==activeCategory;
+    return `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c===activeCategory}"${colored?` style="${catStyle(c)}"`:""}>${esc(c)}</button>`;
+  }).join("");
   const items = store.recipes.filter(r=>{
     if(activeCategory!=="הכול" && r.category!==activeCategory) return false;
     if(!q) return true;
     return (r.name+" "+r.category+" "+r.ingredients.join(" ")).toLowerCase().includes(q);
   });
-  $("grid").innerHTML = items.map(r=>`
-    <button type="button" class="card" data-open="${esc(r.id)}">
-      ${r.category?`<span class="tag">${esc(r.category)}</span>`:""}
+  $("grid").innerHTML = items.map(r=>{
+    const col = r.category ? categoryColor(r.category) : null;
+    return `
+    <button type="button" class="card" data-open="${esc(r.id)}"${col?` style="--card-bg:${col.bg};--card-deep:${col.deep}"`:""}>
+      ${tagHtml(r.category)}
       <h2>${esc(r.name)}</h2>
       <p>${esc(r.ingredients.slice(0,4).join(" · "))}</p>
-    </button>`).join("");
+    </button>`;
+  }).join("");
   $("empty").classList.toggle("hidden", items.length>0);
   show("view-list");
 }
@@ -634,7 +693,7 @@ function renderRecipe(){
     .map(([v,l])=>`<button type="button" data-mult="${v}" aria-pressed="${multiplier===v}">${l}</button>`).join("");
   $("recipe-panel").innerHTML = `
     <button class="btn small" type="button" id="btn-back"><svg aria-hidden="true"><use href="#i-back"/></svg>חזרה לרשימה</button>
-    ${r.category?`<div style="margin-top:14px"><span class="tag">${esc(r.category)}</span></div>`:""}
+    ${r.category?`<div style="margin-top:14px">${tagHtml(r.category)}</div>`:""}
     <h1>${esc(r.name)}</h1>
     ${r.source?`<p class="meta">מקור: <a href="${esc(r.source)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(r.source)}</a></p>`:""}
     <div class="mult" role="group" aria-label="הכפלת כמויות">
@@ -713,7 +772,7 @@ ol{list-style:none;margin:0;padding:0} ol li{padding:5px 0;display:flex;gap:9px;
 a{color:#2e7563}
 @media print{body{background:#fff}main{box-shadow:none;border:none;margin:0;max-width:none}}
 </style></head><body><main>
-${r.category?`<span class="tag">${esc(r.category)}</span>`:""}
+${r.category?`<span class="tag" style="${catStyle(r.category)}">${esc(r.category)}</span>`:""}
 <h1>${esc(r.name)}</h1>
 ${multiplier!==1?`<p class="mult-note">כמויות מוכפלות ×${multiplier}</p>`:""}
 <h2>מצרכים</h2><ul>${ings||"<li>לא צוינו מצרכים</li>"}</ul>
@@ -812,7 +871,7 @@ async function downloadRecipePdf(r, btn){
     const stepHtml = r.steps.length ? r.steps.map((s,i)=>`<li style="${PDF_STYLES.stepItem}"><span style="${PDF_STYLES.stepNum}" aria-hidden="true">${i+1}.</span><span style="${PDF_STYLES.stepText}">${esc(s)}</span></li>`)
       : [`<li style="${PDF_STYLES.stepItem}">לא צוינו שלבים</li>`];
     const headerHtml = `<div style="margin-bottom:18px">
-      ${r.category?`<span style="display:inline-block;background:#dcf2e4;color:#2e5f52;border-radius:999px;padding:2px 14px;font-size:14px;font-weight:700">${esc(r.category)}</span>`:""}
+      ${r.category?`<span style="display:inline-block;background:${categoryColor(r.category).bg};color:${categoryColor(r.category).ink};border:1.5px solid ${categoryColor(r.category).deep};border-radius:999px;padding:2px 14px;font-size:14px;font-weight:700">${esc(r.category)}</span>`:""}
       <h1 style="margin:10px 0 4px;font-size:32px;line-height:1.25">${esc(r.name)}</h1>
       ${multiplier!==1?`<p style="color:#6f6a5e;margin:4px 0 0;font-size:15px">כמויות מוכפלות ×${multiplier}</p>`:""}
       </div>`;
@@ -962,6 +1021,21 @@ function syncTitleChips(){
   document.querySelectorAll("#title-chips .title-chip").forEach(ch=>
     ch.setAttribute("aria-pressed", String(ch.dataset.title===val)));
 }
+function renderCatSuggestions(){
+  const input = $("f-category"), box = $("cat-suggestions");
+  const list = categorySuggestions(input.value);
+  box.innerHTML = list.map(c=>{
+    const col = categoryColor(c);
+    return `<button type="button" class="cat-suggestion" role="option" data-cat-suggest="${esc(c)}" style="background:${col.bg};color:${col.ink}"><span class="dot" style="background:${col.deep}"></span>${esc(c)}</button>`;
+  }).join("");
+  const open = list.length>0 && document.activeElement===input;
+  box.classList.toggle("hidden", !open);
+  input.setAttribute("aria-expanded", String(open));
+}
+function hideCatSuggestions(){
+  $("cat-suggestions").classList.add("hidden");
+  $("f-category").setAttribute("aria-expanded","false");
+}
 function openForm(r, opts){
   const importDraft = !!(opts && opts.importDraft);
   editingId = r && r.id ? r.id : null;
@@ -976,6 +1050,7 @@ function openForm(r, opts){
     : editingId ? "(אפשר לשנות את השם בכל רגע)" : "(אפשר לבחור כל שם שתרצי)";
   renderTitleChips(importDraft ? r?.titleSuggestions : null);
   $("f-category").value = r?.category||"";
+  hideCatSuggestions();
   $("f-ingredients").value = (r?.ingredients||[]).join("\n");
   $("f-steps").value = (r?.steps||[]).join("\n");
   $("f-source").value = r?.source||""; $("f-notes").value = r?.notes||"";
@@ -1065,6 +1140,27 @@ function init(){
     $("f-name").removeAttribute("aria-invalid");
     syncTitleChips();
   });
+  const catInput = $("f-category");
+  catInput.addEventListener("input", renderCatSuggestions);
+  catInput.addEventListener("focus", renderCatSuggestions);
+  catInput.addEventListener("keydown", e=>{
+    if(e.key==="Escape") hideCatSuggestions();
+    if(e.key==="ArrowDown"){
+      const first = document.querySelector("#cat-suggestions .cat-suggestion");
+      if(first && !$("cat-suggestions").classList.contains("hidden")){ e.preventDefault(); first.focus(); }
+    }
+  });
+  /* pointerdown לפני blur, כדי שהלחיצה תיתפס גם במובייל בלי לאבד פוקוס */
+  $("cat-suggestions").addEventListener("pointerdown", e=>e.preventDefault());
+  $("cat-suggestions").onclick = e=>{
+    const b = e.target.closest("[data-cat-suggest]"); if(!b) return;
+    catInput.value = b.dataset.catSuggest;
+    catInput.focus();
+    hideCatSuggestions();
+  };
+  document.addEventListener("click", e=>{
+    if(!e.target.closest("#f-category, #cat-suggestions")) hideCatSuggestions();
+  });
   $("search").oninput = renderList;
   $("chips").onclick = e=>{ const b=e.target.closest("[data-cat]"); if(b){ activeCategory=b.dataset.cat; renderList(); } };
   $("grid").onclick = e=>{ const b=e.target.closest("[data-open]"); if(b){ currentId=b.dataset.open; sharedRecipe=null; multiplier=1; renderRecipe(); } };
@@ -1086,7 +1182,7 @@ function init(){
 }
 if(typeof document !== "undefined") document.addEventListener("DOMContentLoaded", init);
 if(typeof module !== "undefined" && module.exports){
-  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty, smartTitle, buildTitleSuggestions };
+  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty, smartTitle, buildTitleSuggestions, categoryColor, allCategories, categorySuggestions, DEFAULT_CATEGORIES };
 }
 </script>
 </body>
