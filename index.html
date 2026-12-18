@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>חוברת המתכונים שלי</title>
+<meta name="description" content="חוברת מתכונים אישית בעברית: שמירה, חיפוש, הכפלת כמויות, שיתוף וייבוא מקישור.">
+<style>
+:root{
+  --bg:#fdf6f3; --surface:#fffdfb; --surface-2:#f9e8ee; --ink:#3d2c35; --muted:#6b5560;
+  --accent:#c24e7e; --accent-ink:#fff7fa; --accent-soft:#fbe3ee; --line:#f0d9e2;
+  --ok:#2e7d4f; --danger:#b3261e; --radius:20px; --shadow:0 4px 18px rgba(190,120,150,.14);
+  --pastel-pink:#fde4ec; --pastel-mint:#dcf2e4; --pastel-sky:#ddeefb; --pastel-lilac:#eae2f8; --pastel-peach:#fde8d7;
+  --pastel-pink-deep:#e58bb1; --pastel-mint-deep:#7fc79b; --pastel-sky-deep:#7db3dd; --pastel-lilac-deep:#a98fd6; --pastel-peach-deep:#eba26f;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:linear-gradient(160deg,#fdf3f0 0%,#fbeef4 45%,#eef4fb 100%);background-attachment:fixed;color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;line-height:1.55}
+a{color:var(--accent)}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #d97ba6;outline-offset:2px;border-radius:6px}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px 96px}
+header.top{position:sticky;top:0;z-index:20;background:rgba(253,244,243,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.top-in{max-width:860px;margin:0 auto;padding:14px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.25rem;margin-inline-end:auto}
+.logo svg{width:30px;height:30px;color:var(--accent)}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  padding:9px 16px;border-radius:999px;font-weight:600;box-shadow:var(--shadow);text-decoration:none}
+.btn svg{width:17px;height:17px;flex:none}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--danger);border-color:#eec9c6}
+.btn.small{padding:6px 12px;font-size:.92rem}
+.btn:active{transform:translateY(1px)}
+.toolbar{margin:22px 0 6px;display:grid;gap:12px}
+.search{position:relative}
+.search svg{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);width:19px;height:19px;color:var(--muted)}
+.search input{width:100%;padding:13px 44px 13px 16px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:inherit;box-shadow:var(--shadow)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;font-weight:600;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip:nth-child(5n+1){background:var(--pastel-pink)} .chip:nth-child(5n+2){background:var(--pastel-mint)}
+.chip:nth-child(5n+3){background:var(--pastel-sky)} .chip:nth-child(5n+4){background:var(--pastel-lilac)}
+.chip:nth-child(5n+5){background:var(--pastel-peach)}
+.chip[aria-pressed="true"]{background:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:18px}
+.card{--card-bg:var(--pastel-pink);--card-deep:var(--pastel-pink-deep);
+  background:var(--card-bg);border:1.5px solid color-mix(in srgb,var(--card-deep) 45%,#fff);
+  border-radius:var(--radius);padding:20px;box-shadow:0 6px 20px rgba(190,120,150,.16);
+  text-align:start;width:100%;display:block;color:var(--ink);position:relative;overflow:hidden;
+  transition:transform .15s ease,box-shadow .15s ease}
+.card::before{content:"";position:absolute;inset-inline:0;top:0;height:7px;background:var(--card-deep)}
+.card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(190,120,150,.22)}
+.card:nth-child(5n+2){--card-bg:var(--pastel-mint);--card-deep:var(--pastel-mint-deep)}
+.card:nth-child(5n+3){--card-bg:var(--pastel-sky);--card-deep:var(--pastel-sky-deep)}
+.card:nth-child(5n+4){--card-bg:var(--pastel-lilac);--card-deep:var(--pastel-lilac-deep)}
+.card:nth-child(5n+5){--card-bg:var(--pastel-peach);--card-deep:var(--pastel-peach-deep)}
+.card h2{margin:2px 0 8px;font-size:1.28rem;font-weight:800;line-height:1.3;color:var(--ink)}
+.card p{margin:0;color:#5f4b57;font-size:.95rem;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tag{display:inline-block;background:rgba(255,255,255,.75);color:#8a2f5c;border:1px solid rgba(255,255,255,.9);
+  border-radius:999px;padding:2px 12px;font-size:.83rem;font-weight:700;margin-bottom:10px}
+.empty{text-align:center;color:var(--muted);padding:56px 16px;border:1.5px dashed var(--pastel-pink-deep);border-radius:var(--radius);margin-top:20px;background:var(--surface)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);margin-top:22px}
+.panel h1{margin:4px 0 8px;font-size:1.7rem;line-height:1.25}
+.panel h2{margin:26px 0 10px;font-size:1.2rem;border-bottom:3px solid var(--pastel-pink);padding-bottom:6px}
+.meta{color:var(--muted);font-size:.95rem}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}
+.mult{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--surface-2);border-radius:12px;padding:10px 12px;margin-top:14px}
+.mult .lbl{font-weight:700}
+.mult button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 14px;font-weight:700}
+.mult button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.mult input{width:84px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;font:inherit;background:var(--surface)}
+ul.ings{list-style:none;margin:0;padding:0}
+ul.ings li{padding:8px 4px;border-bottom:1px solid var(--surface-2);display:flex;gap:10px;align-items:baseline}
+ul.ings li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none;transform:translateY(-2px)}
+ol.steps{margin:0;padding-inline-start:24px}
+ol.steps li{padding:6px 0}
+ol.steps li::marker{color:var(--accent);font-weight:800}
+.notes{white-space:pre-wrap;background:var(--surface-2);border-radius:12px;padding:12px 16px}
+.banner{margin-top:22px;background:var(--pastel-peach);border:1px solid #f3cdaa;border-radius:var(--radius);padding:16px 18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.banner p{margin:0;font-weight:600;margin-inline-end:auto}
+form .field{margin-bottom:16px}
+form label{display:block;font-weight:700;margin-bottom:6px}
+form .hint{color:var(--muted);font-weight:400;font-size:.88rem}
+form input[type=text],form input[type=url],form select,form textarea{width:100%;padding:11px 14px;border:1px solid var(--line);
+  border-radius:12px;background:#fff;font:inherit}
+form textarea{min-height:120px;resize:vertical}
+form textarea.tall{min-height:170px}
+.status{margin-top:14px;padding:11px 15px;border-radius:12px;display:none}
+.status.show{display:block}
+.status.err{background:#fde3e3;color:var(--danger)}
+.status.ok{background:var(--pastel-mint);color:#1f5c3a}
+.status.info{background:var(--surface-2);color:var(--ink)}
+.toast{position:fixed;bottom:22px;inset-inline:0;margin:auto;width:fit-content;max-width:92vw;background:var(--ink);color:#fff;
+  padding:11px 20px;border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .25s;z-index:50;font-weight:600}
+.toast.show{opacity:1}
+.hidden{display:none!important}
+footer{color:var(--muted);text-align:center;font-size:.88rem;margin-top:44px}
+@media (max-width:560px){.panel{padding:17px}.top-in{padding:11px 14px}.btn{padding:8px 13px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.6 6.8-4.2M8.6 13.4l6.8 4.2"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="top-in">
+    <div class="logo"><svg aria-hidden="true"><use href="#i-book"/></svg>חוברת המתכונים שלי</div>
+    <button class="btn" id="btn-import" type="button"><svg aria-hidden="true"><use href="#i-link"/></svg>ייבוא מקישור</button>
+    <button class="btn primary" id="btn-add" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>מתכון חדש</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- רשימה -->
+  <section id="view-list" aria-label="רשימת מתכונים">
+    <div class="toolbar">
+      <div class="search">
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="search" type="search" placeholder="חיפוש לפי שם, מצרך או קטגוריה…" aria-label="חיפוש מתכונים">
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="סינון לפי קטגוריה"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="empty hidden" id="empty">
+      <p><strong>אין מתכונים להצגה.</strong></p>
+      <p>אפשר להוסיף מתכון חדש או לייבא מקישור לאינסטגרם.</p>
+    </div>
+  </section>
+
+  <!-- מתכון בודד -->
+  <section id="view-recipe" class="hidden" aria-label="מתכון">
+    <div class="banner hidden" id="shared-banner">
+      <p>זה מתכון ששותף איתך. לשמור אותו לחוברת שלך?</p>
+      <button class="btn primary" id="btn-save-shared" type="button"><svg aria-hidden="true"><use href="#i-save"/></svg>שמירה לחוברת</button>
+      <button class="btn" id="btn-dismiss-shared" type="button">רק לצפייה</button>
+    </div>
+    <article class="panel" id="recipe-panel"></article>
+  </section>
+
+  <!-- טופס עריכה / הוספה -->
+  <section id="view-form" class="hidden" aria-label="עריכת מתכון">
+    <form class="panel" id="recipe-form" novalidate>
+      <h1 id="form-title">מתכון חדש</h1>
+      <div class="field">
+        <label for="f-name">שם המתכון</label>
+        <input id="f-name" type="text" required autocomplete="off" placeholder="למשל: עוגת שוקולד">
+      </div>
+      <div class="field">
+        <label for="f-category">קטגוריה</label>
+        <input id="f-category" type="text" list="cat-list" autocomplete="off" placeholder="עוגות, עיקריות, סלטים…">
+        <datalist id="cat-list"></datalist>
+      </div>
+      <div class="field">
+        <label for="f-ingredients">מצרכים <span class="hint">(שורה לכל מצרך, עם כמות בהתחלה כדי שההכפלה תעבוד)</span></label>
+        <textarea id="f-ingredients" class="tall" placeholder="2 כוסות קמח&#10;חצי כפית מלח&#10;3 ביצים"></textarea>
+      </div>
+      <div class="field">
+        <label for="f-steps">שלבי הכנה <span class="hint">(שורה לכל שלב)</span></label>
+        <textarea id="f-steps" class="tall" placeholder="מערבבים את היבשים&#10;מוסיפים ביצים ואופים"></textarea>
+      </div>
+      <div class="field">
+        <label for="f-source">קישור מקור <span class="hint">(אופציונלי)</span></label>
+        <input id="f-source" type="url" dir="ltr" placeholder="https://www.instagram.com/reel/…">
+      </div>
+      <div class="field">
+        <label for="f-notes">הערות <span class="hint">(אופציונלי)</span></label>
+        <textarea id="f-notes" placeholder="טיפים, החלפות, מה עבד בפעם הקודמת…"></textarea>
+      </div>
+      <div class="status err" id="form-error" role="alert"></div>
+      <div class="actions">
+        <button class="btn primary" type="submit"><svg aria-hidden="true"><use href="#i-save"/></svg>שמירת מתכון</button>
+        <button class="btn" type="button" id="btn-form-cancel">ביטול</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ייבוא -->
+  <section id="view-import" class="hidden" aria-label="ייבוא מתכון">
+    <form class="panel" id="import-form">
+      <h1>ייבוא מתכון מקישור</h1>
+      <p class="meta">מדביקים קישור ל־reel או פוסט באינסטגרם, והאפליקציה תנסה למשוך את הכיתוב ולהפוך אותו למתכון. אם זה לא עובד, אפשר להדביק כאן את טקסט הכיתוב או התמלול בעצמך. בכל מקרה תוצג טיוטה לעריכה לפני השמירה.</p>
+      <div class="field">
+        <label for="imp-url">קישור לאינסטגרם</label>
+        <input id="imp-url" type="url" dir="ltr" placeholder="https://www.instagram.com/reel/…">
+      </div>
+      <div class="field">
+        <label for="imp-text">כיתוב / תמלול <span class="hint">(אופציונלי — אם הדבקת, נשתמש בו)</span></label>
+        <textarea id="imp-text" class="tall" placeholder="הדביקי כאן את טקסט המתכון מהפוסט…"></textarea>
+      </div>
+      <div class="status" id="import-status" role="status"></div>
+      <div class="actions">
+        <button class="btn primary" type="submit" id="btn-do-import">יצירת טיוטה</button>
+        <button class="btn" type="button" id="btn-import-cancel">ביטול</button>
+      </div>
+    </form>
+  </section>
+
+  <footer>המתכונים נשמרים במכשיר הזה בלבד (localStorage). שיתוף נעשה בקישור שמכיל את המתכון עצמו.</footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ============ נתונים ============ */
+const STORAGE_KEY = "recipe-book-v1";
+const SAMPLE = {
+  id: "sample-nutella-rolls",
+  name: "מגולגלות נוטלה",
+  category: "עוגות ועוגיות",
+  ingredients: [
+    "500 גרם קמח",
+    "חצי כפית אבקת אפייה",
+    "100 גרם אבקת סוכר",
+    "קורט מלח",
+    "200 גרם חמאה קרה חתוכה לקוביות",
+    "2 כפות שמן",
+    "2 ביצים M",
+    "450 גרם נוטלה",
+    "20 אצבעות קינדר",
+    "אבקת סוכר להגשה"
+  ],
+  steps: [
+    "מעבדים במעבד מזון את הקמח, אבקת האפייה, אבקת הסוכר, המלח והחמאה לפירורים.",
+    "מוסיפים שמן וביצים ומעבדים רק עד שהבצק מתאחד.",
+    "מרדדים מיד, או מקררים 20 דקות אם הבצק רך מדי.",
+    "מחלקים את הבצק לשניים ומרדדים כל חלק בין שני ניירות אפייה.",
+    "מורחים נוטלה, מסדרים אצבעות קינדר בקצה ומגלגלים לרולדה.",
+    "מקפיאים 30 דקות, ובינתיים מחממים תנור ל־170 מעלות, חום עליון־תחתון.",
+    "אופים 20 דקות.",
+    "מצננים ומקררים שעתיים במקרר.",
+    "חותכים לפרוסות ומפדרים באבקת סוכר."
+  ],
+  source: "https://www.instagram.com/reel/DExX86GI2q0/",
+  notes: "הכמות המקורית בסרטון היא 250 גרם חמאה; כאן 200 גרם לפי המלצה.",
+  createdAt: 0
+};
+
+function loadStore(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){ const d = JSON.parse(raw); if(d && Array.isArray(d.recipes)) return d; }
+  }catch(e){/* אחסון פגום — מתחילים מחדש */}
+  return { recipes: [Object.assign({}, SAMPLE)], seeded: true };
+}
+function saveStore(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); }catch(e){ toast("השמירה נכשלה — אולי האחסון מלא"); } }
+let store = (typeof localStorage !== "undefined") ? loadStore() : { recipes: [] };
+let activeCategory = "הכול";
+let currentId = null;      // מזהה מתכון מוצג
+let sharedRecipe = null;   // מתכון שהגיע מקישור שיתוף
+let editingId = null;      // null = חדש
+let multiplier = 1;
+
+/* ============ הכפלת כמויות ============ */
+const HEB_NUMBERS = {
+  "חצי":0.5,"רבע":0.25,"שליש":1/3,"שלושת רבעי":0.75,
+  "אחד":1,"אחת":1,"שניים":2,"שתיים":2,"שני":2,"שתי":2,
+  "שלושה":3,"שלוש":3,"ארבעה":4,"ארבע":4,"חמישה":5,"חמש":5,
+  "שישה":6,"שש":6,"שבעה":7,"שבע":7,"שמונה":8,"תשעה":9,"תשע":9,"עשרה":10,"עשר":10
+};
+const FRACTIONS = [[0,""],[1/8,"1/8"],[1/4,"1/4"],[1/3,"1/3"],[3/8,"3/8"],[1/2,"1/2"],[5/8,"5/8"],[2/3,"2/3"],[3/4,"3/4"],[7/8,"7/8"],[1,""]];
+function formatQty(v){
+  if(!isFinite(v)) return String(v);
+  const rounded = Math.round(v*100)/100;
+  if(Math.abs(rounded - Math.round(rounded)) < 0.01) return String(Math.round(rounded));
+  const whole = Math.floor(rounded), frac = rounded - whole;
+  let best = null, bestDiff = 1;
+  for(const [val,label] of FRACTIONS){ const d = Math.abs(frac-val); if(d<bestDiff){bestDiff=d;best=[val,label];} }
+  if(bestDiff <= 0.03){
+    if(best[0] === 1) return String(whole+1);
+    if(best[0] === 0) return String(whole);
+    return (whole>0 ? whole+" " : "") + best[1];
+  }
+  return String(rounded).replace(/\.?0+$/,"");
+}
+/* מחזיר {value, length} אם בתחילת המחרוזת יש כמות, אחרת null */
+function parseQtyAt(s){
+  let m;
+  // טווח: 2-3 / 2–3 / 1/2-1
+  m = s.match(/^(\d+(?:\.\d+)?(?:\/\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?(?:\/\d+)?)/);
+  if(m) return { range:[evalSimple(m[1]), evalSimple(m[2])], length:m[0].length };
+  // מספר מעורב: 1 1/2
+  m = s.match(/^(\d+)\s+(\d+)\/(\d+)/);
+  if(m) return { value: +m[1] + (+m[2])/(+m[3]), length:m[0].length };
+  // שבר: 1/2
+  m = s.match(/^(\d+)\/(\d+)/);
+  if(m) return { value: (+m[1])/(+m[2]), length:m[0].length };
+  // עשרוני או שלם (גם עם פסיק עשרוני)
+  m = s.match(/^\d+(?:[.,]\d+)?/);
+  if(m) return { value: parseFloat(m[0].replace(",",".")), length:m[0].length };
+  // מילים בעברית (הארוך קודם: "שלושת רבעי")
+  const words = Object.keys(HEB_NUMBERS).sort((a,b)=>b.length-a.length);
+  for(const w of words){
+    if(s.startsWith(w)){
+      const after = s[w.length];
+      if(after === undefined || /[\s,.:;]/.test(after)) return { value: HEB_NUMBERS[w], length: w.length };
+    }
+  }
+  return null;
+}
+function evalSimple(t){
+  if(t.includes("/")){ const [a,b] = t.split("/"); return (+a)/(+b); }
+  return parseFloat(t);
+}
+/* מכפיל את הכמות הראשונה בשורת מצרך; שורות בלי כמות נשארות כמו שהן */
+function scaleIngredient(line, factor){
+  if(factor === 1) return line;
+  const trimmed = line.replace(/^\s+/,"");
+  const lead = line.slice(0, line.length - trimmed.length);
+  const q = parseQtyAt(trimmed);
+  if(!q) return line;
+  const rest = trimmed.slice(q.length);
+  if(q.range) return lead + formatQty(q.range[0]*factor) + "-" + formatQty(q.range[1]*factor) + rest;
+  return lead + formatQty(q.value*factor) + rest;
+}
+
+/* ============ פרסור טקסט חופשי למתכון ============ */
+const ING_HEAD = /^(מצרכים|מרכיבים|ingredients?|חומרים)\s*:?\s*$/i;
+const STEP_HEAD = /^(אופן ההכנה|הכנה|שלבי הכנה|הוראות|instructions?|directions?|method)\s*:?\s*$/i;
+const UNIT_RE = /(גרם|ק\"ג|קילו|מ\"ל|ליטר|כוס|כוסות|כף|כפות|כפית|כפיות|יחידות|יחידה|חבילה|חבילות|קופסה|קופסאות|שקית|צרור|ענף|שן|שיני|פרוסות|פרוסה|cups?|tbsp|tsp|grams?|g\b|kg|ml|oz|pinch)/i;
+function looksLikeIngredient(line){
+  const t = line.replace(/^[-•*·▪◦]\s*/,"").trim();
+  if(!t) return false;
+  if(parseQtyAt(t)) return true;
+  if(/^(קורט|מעט|קמצוץ)/.test(t)) return true;
+  return UNIT_RE.test(t) && t.length < 80;
+}
+function parseRecipeText(text, sourceUrl){
+  const lines = String(text||"").split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>0);
+  const recipe = { name:"", category:"", ingredients:[], steps:[], source: sourceUrl||"", notes:"" };
+  let section = null; // null | 'ing' | 'steps'
+  lines.forEach((raw, i)=>{
+    const line = raw.replace(/^[-•*·▪◦]\s*/,"").trim();
+    if(ING_HEAD.test(line)){ section="ing"; return; }
+    if(STEP_HEAD.test(line)){ section="steps"; return; }
+    if(i===0 && !recipe.name && !looksLikeIngredient(line) && !/^\d+[.)]/.test(line)){
+      recipe.name = line.replace(/[:：]$/,""); return;
+    }
+    const numbered = line.match(/^\d+[.)]\s*(.+)$/);
+    if(section==="ing" && !numbered){ recipe.ingredients.push(line); return; }
+    if(section==="steps"){ recipe.steps.push(numbered ? numbered[1] : line); return; }
+    if(numbered){ section="steps"; recipe.steps.push(numbered[1]); return; }
+    if(looksLikeIngredient(line)){ recipe.ingredients.push(line); return; }
+    if(line.length > 40 || recipe.ingredients.length>0){ recipe.steps.push(line); }
+    else if(!recipe.name){ recipe.name = line; }
+    else { recipe.notes += (recipe.notes?"\n":"") + line; }
+  });
+  if(!recipe.name) recipe.name = "מתכון מיובא";
+  return recipe;
+}
+
+/* ============ שיתוף ב־URL hash ============ */
+function encodeRecipe(r){
+  const json = JSON.stringify({name:r.name,category:r.category,ingredients:r.ingredients,steps:r.steps,source:r.source,notes:r.notes});
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json)));
+  return b64.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function decodeRecipe(s){
+  const b64 = s.replace(/-/g,"+").replace(/_/g,"/");
+  const bin = atob(b64 + "=".repeat((4 - b64.length % 4) % 4));
+  const bytes = Uint8Array.from(bin, c=>c.charCodeAt(0));
+  const r = JSON.parse(new TextDecoder().decode(bytes));
+  if(!r || typeof r.name !== "string") throw new Error("bad recipe");
+  r.ingredients = Array.isArray(r.ingredients) ? r.ingredients.map(String) : [];
+  r.steps = Array.isArray(r.steps) ? r.steps.map(String) : [];
+  r.category = String(r.category||""); r.source = String(r.source||""); r.notes = String(r.notes||"");
+  return r;
+}
+
+/* ============ תצוגה ============ */
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._h); toast._h = setTimeout(()=>t.classList.remove("show"), 2600);
+}
+function show(view){
+  ["view-list","view-recipe","view-form","view-import"].forEach(v=>$(v).classList.toggle("hidden", v!==view));
+  window.scrollTo({top:0});
+}
+function categories(){
+  const set = new Set(store.recipes.map(r=>r.category).filter(Boolean));
+  return ["הכול", ...[...set].sort((a,b)=>a.localeCompare(b,"he"))];
+}
+function renderList(){
+  const q = $("search").value.trim().toLowerCase();
+  $("chips").innerHTML = categories().map(c=>
+    `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c===activeCategory}">${esc(c)}</button>`).join("");
+  $("cat-list").innerHTML = categories().slice(1).map(c=>`<option value="${esc(c)}">`).join("");
+  const items = store.recipes.filter(r=>{
+    if(activeCategory!=="הכול" && r.category!==activeCategory) return false;
+    if(!q) return true;
+    return (r.name+" "+r.category+" "+r.ingredients.join(" ")).toLowerCase().includes(q);
+  });
+  $("grid").innerHTML = items.map(r=>`
+    <button type="button" class="card" data-open="${esc(r.id)}">
+      ${r.category?`<span class="tag">${esc(r.category)}</span>`:""}
+      <h2>${esc(r.name)}</h2>
+      <p>${esc(r.ingredients.slice(0,4).join(" · "))}</p>
+    </button>`).join("");
+  $("empty").classList.toggle("hidden", items.length>0);
+  show("view-list");
+}
+function currentRecipe(){
+  if(sharedRecipe) return sharedRecipe;
+  return store.recipes.find(r=>r.id===currentId) || null;
+}
+function renderRecipe(){
+  const r = currentRecipe();
+  if(!r){ renderList(); return; }
+  const multBtns = [[0.5,"חצי"],[1,"רגיל"],[2,"כפול 2"],[3,"כפול 3"]]
+    .map(([v,l])=>`<button type="button" data-mult="${v}" aria-pressed="${multiplier===v}">${l}</button>`).join("");
+  $("recipe-panel").innerHTML = `
+    <button class="btn small" type="button" id="btn-back"><svg aria-hidden="true"><use href="#i-back"/></svg>חזרה לרשימה</button>
+    ${r.category?`<div style="margin-top:14px"><span class="tag">${esc(r.category)}</span></div>`:""}
+    <h1>${esc(r.name)}</h1>
+    ${r.source?`<p class="meta">מקור: <a href="${esc(r.source)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(r.source)}</a></p>`:""}
+    <div class="mult" role="group" aria-label="הכפלת כמויות">
+      <span class="lbl">כמויות:</span>${multBtns}
+      <label>מותאם <input id="mult-custom" type="number" min="0.1" step="0.25" inputmode="decimal"
+        value="${[0.5,1,2,3].includes(multiplier)?"":multiplier}" placeholder="למשל 1.5" aria-label="מכפיל מותאם"></label>
+    </div>
+    <h2>מצרכים</h2>
+    <ul class="ings">${r.ingredients.map(i=>`<li>${esc(scaleIngredient(i,multiplier))}</li>`).join("") || "<li>לא צוינו מצרכים</li>"}</ul>
+    <h2>אופן ההכנה</h2>
+    <ol class="steps">${r.steps.map(s=>`<li>${esc(s)}</li>`).join("") || "<li>לא צוינו שלבים</li>"}</ol>
+    ${r.notes?`<h2>הערות</h2><div class="notes">${esc(r.notes)}</div>`:""}
+    <div class="actions">
+      <button class="btn primary" type="button" id="btn-share"><svg aria-hidden="true"><use href="#i-share"/></svg>שיתוף מתכון</button>
+      ${sharedRecipe ? "" : `
+      <button class="btn" type="button" id="btn-edit"><svg aria-hidden="true"><use href="#i-edit"/></svg>עריכה</button>
+      <button class="btn danger" type="button" id="btn-delete"><svg aria-hidden="true"><use href="#i-trash"/></svg>מחיקה</button>`}
+    </div>`;
+  $("shared-banner").classList.toggle("hidden", !sharedRecipe);
+  show("view-recipe");
+  $("btn-back").onclick = ()=>{ sharedRecipe=null; history.replaceState(null,""," "); renderList(); };
+  $("recipe-panel").querySelectorAll("[data-mult]").forEach(b=>b.onclick=()=>{ multiplier=parseFloat(b.dataset.mult); renderRecipe(); });
+  $("mult-custom").onchange = e=>{
+    const v = parseFloat(e.target.value);
+    if(v>0){ multiplier=v; renderRecipe(); }
+  };
+  $("btn-share").onclick = ()=>shareRecipe(r);
+  if(!sharedRecipe){
+    $("btn-edit").onclick = ()=>openForm(r);
+    $("btn-delete").onclick = ()=>{
+      if(confirm(`למחוק את "${r.name}" מהחוברת?`)){
+        store.recipes = store.recipes.filter(x=>x.id!==r.id); saveStore(); toast("המתכון נמחק"); renderList();
+      }
+    };
+  }
+}
+async function shareRecipe(r){
+  const url = location.origin + location.pathname + "#share=" + encodeRecipe(r);
+  if(navigator.share){
+    try{ await navigator.share({title:r.name, text:"מתכון: "+r.name, url}); return; }
+    catch(e){ if(e && e.name==="AbortError") return; }
+  }
+  try{ await navigator.clipboard.writeText(url); toast("קישור השיתוף הועתק"); }
+  catch(e){ prompt("העתיקי את קישור השיתוף:", url); }
+}
+
+/* ============ טופס ============ */
+function openForm(r){
+  editingId = r && r.id ? r.id : null;
+  $("form-title").textContent = editingId ? "עריכת מתכון" : "מתכון חדש";
+  $("f-name").value = r?.name||""; $("f-category").value = r?.category||"";
+  $("f-ingredients").value = (r?.ingredients||[]).join("\n");
+  $("f-steps").value = (r?.steps||[]).join("\n");
+  $("f-source").value = r?.source||""; $("f-notes").value = r?.notes||"";
+  $("form-error").classList.remove("show");
+  show("view-form"); $("f-name").focus();
+}
+function linesOf(id){ return $(id).value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); }
+function submitForm(e){
+  e.preventDefault();
+  const name = $("f-name").value.trim();
+  if(!name){ const er=$("form-error"); er.textContent="צריך לתת שם למתכון."; er.classList.add("show"); $("f-name").focus(); return; }
+  const data = { name, category:$("f-category").value.trim(), ingredients:linesOf("f-ingredients"),
+    steps:linesOf("f-steps"), source:$("f-source").value.trim(), notes:$("f-notes").value.trim() };
+  if(editingId){
+    const r = store.recipes.find(x=>x.id===editingId);
+    if(r) Object.assign(r, data);
+    currentId = editingId;
+  }else{
+    const r = Object.assign({ id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,7), createdAt:Date.now() }, data);
+    store.recipes.unshift(r); currentId = r.id;
+  }
+  sharedRecipe = null; multiplier = 1; saveStore(); toast("המתכון נשמר"); renderRecipe();
+}
+
+/* ============ ייבוא ============ */
+async function submitImport(e){
+  e.preventDefault();
+  const url = $("imp-url").value.trim();
+  const pasted = $("imp-text").value.trim();
+  const st = $("import-status");
+  const setStatus = (msg, cls)=>{ st.textContent=msg; st.className="status show "+cls; };
+  if(!url && !pasted){ setStatus("צריך קישור או טקסט מודבק.","err"); return; }
+  let text = pasted;
+  if(!text && url){
+    setStatus("מנסה למשוך את הכיתוב מהקישור…","info");
+    $("btn-do-import").disabled = true;
+    try{
+      const res = await fetch("/api/import?url=" + encodeURIComponent(url));
+      if(!res.ok) throw new Error("HTTP "+res.status);
+      const data = await res.json();
+      text = data.caption || data.text || data.transcript || "";
+      if(!text) throw new Error("empty");
+    }catch(err){
+      setStatus("לא הצלחתי למשוך את הכיתוב אוטומטית. הדביקי את טקסט הכיתוב או התמלול בשדה למטה ונסי שוב.","err");
+      $("btn-do-import").disabled = false; $("imp-text").focus(); return;
+    }
+    $("btn-do-import").disabled = false;
+  }
+  const draft = parseRecipeText(text, url);
+  editingId = null;
+  openForm(draft);
+  toast("נוצרה טיוטה — בדקי וערכי לפני שמירה");
+}
+
+/* ============ אתחול ============ */
+function init(){
+  $("btn-add").onclick = ()=>{ sharedRecipe=null; openForm(null); };
+  $("btn-import").onclick = ()=>{ sharedRecipe=null; $("import-status").className="status"; show("view-import"); $("imp-url").focus(); };
+  $("btn-form-cancel").onclick = ()=> sharedRecipe||currentId ? renderRecipe() : renderList();
+  $("btn-import-cancel").onclick = ()=>renderList();
+  $("recipe-form").onsubmit = submitForm;
+  $("import-form").onsubmit = submitImport;
+  $("search").oninput = renderList;
+  $("chips").onclick = e=>{ const b=e.target.closest("[data-cat]"); if(b){ activeCategory=b.dataset.cat; renderList(); } };
+  $("grid").onclick = e=>{ const b=e.target.closest("[data-open]"); if(b){ currentId=b.dataset.open; sharedRecipe=null; multiplier=1; renderRecipe(); } };
+  $("btn-save-shared").onclick = ()=>{
+    if(!sharedRecipe) return;
+    const r = Object.assign({ id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,7), createdAt:Date.now() }, sharedRecipe);
+    store.recipes.unshift(r); saveStore();
+    sharedRecipe=null; currentId=r.id; history.replaceState(null,""," ");
+    toast("המתכון נשמר לחוברת"); renderRecipe();
+  };
+  $("btn-dismiss-shared").onclick = ()=>$("shared-banner").classList.add("hidden");
+
+  const m = location.hash.match(/^#share=(.+)$/);
+  if(m){
+    try{ sharedRecipe = decodeRecipe(m[1]); multiplier=1; renderRecipe(); return; }
+    catch(e){ toast("קישור השיתוף לא תקין"); }
+  }
+  renderList();
+}
+if(typeof document !== "undefined") document.addEventListener("DOMContentLoaded", init);
+if(typeof module !== "undefined" && module.exports){
+  module.exports = { scaleIngredient, parseRecipeText, encodeRecipe, decodeRecipe, formatQty };
+}
+</script>
+</body>
+</html>
