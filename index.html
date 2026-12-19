@@ -176,6 +176,10 @@ footer{color:var(--muted);text-align:center;font-size:.88rem;margin-top:44px}
 <main class="wrap">
   <!-- רשימה -->
   <section id="view-list" aria-label="רשימת מתכונים">
+    <div class="banner hidden" id="bulk-banner" style="margin:0 0 18px">
+      <p id="bulk-banner-text"></p>
+      <button class="btn primary" id="btn-bulk-open" type="button"><svg aria-hidden="true"><use href="#i-save"/></svg>ייבוא לחוברת</button>
+    </div>
     <div class="toolbar">
       <div class="search">
         <svg aria-hidden="true"><use href="#i-search"/></svg>
@@ -882,6 +886,15 @@ function renderList(opts){
     ? "נסי חיפוש אחר, או נקי את החיפוש והסינון כדי לראות את כל החוברת."
     : "אפשר להוסיף מתכון חדש או לייבא מקישור לאינסטגרם.";
   $("btn-clear-filter").classList.toggle("hidden", !filtering);
+  /* ייבוא מרוכז שמחכה: הבאנר מופיע בכל מקום שבו החוברת נפתחת (כולל קיצור מסך הבית,
+     שאין בו שורת כתובת להדביק בה קישור), ונעלם מעצמו אחרי שהמתכונים נכנסו לחוברת הזו. */
+  const pendingBulk = BULK_IMPORTS["instagram-2026-12-19"] || [];
+  const pendingCount = bulkImportPlan(pendingBulk).filter(x=>!x.duplicate).length;
+  $("bulk-banner").classList.toggle("hidden", pendingCount===0);
+  if(pendingCount>0){
+    $("bulk-banner-text").textContent =
+      `מחכים לך ${pendingCount} מתכונים מהאינסטגרם שעוד לא נכנסו לחוברת הזו.`;
+  }
   show("view-list", opts);
 }
 function currentRecipe(){
@@ -1466,9 +1479,8 @@ function init(){
                     : "כל המתכונים כבר בחוברת — לא נוסף כלום");
     renderList();
   };
-  const bm = location.hash.match(/^#import=([a-z0-9-]+)$/);
-  if(bm && BULK_IMPORTS[bm[1]]){
-    bulkList = BULK_IMPORTS[bm[1]];
+  function showBulkImport(list){
+    bulkList = list;
     const plan = bulkImportPlan(bulkList);
     const freshCount = plan.filter(x=>!x.duplicate).length;
     $("bulk-title").textContent = `לייבא ${bulkList.length} מתכונים מהאינסטגרם?`;
@@ -1482,6 +1494,15 @@ function init(){
        </div>`).join("");
     $("btn-bulk-import").disabled = freshCount===0;
     show("view-bulk", {focusHeading:true});
+  }
+  /* כניסה לייבוא מתוך החוברת עצמה — בלי קישור, כדי שיעבוד גם מקיצור מסך הבית */
+  $("btn-bulk-open").onclick = ()=>{
+    const list = BULK_IMPORTS["instagram-2026-12-19"];
+    if(list) showBulkImport(list);
+  };
+  const bm = location.hash.match(/^#import=([a-z0-9-]+)$/);
+  if(bm && BULK_IMPORTS[bm[1]]){
+    showBulkImport(BULK_IMPORTS[bm[1]]);
     return;
   }
 
